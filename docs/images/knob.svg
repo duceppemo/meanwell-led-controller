@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
   <title>Rotary encoder knob wiring</title>
-  <desc>A rotary encoder with push switch wired to a XIAO ESP32-C3: encoder A to D2 (GPIO4), B to D3 (GPIO5), the common pin C to GND, one side of the push switch to D4 (GPIO6) and the other to GND; the firmware enables internal pull-ups. Below, the EC11 pin layout seen from below with the three encoder pins on one side and two switch pins on the other, the KY-040 module header, and how the knob behaves.</desc>
+  <desc>A rotary encoder with push switch wired to a XIAO ESP32-C3: encoder A to D2 (GPIO4), B to D3 (GPIO5), the common pin C to GND, one side of the push switch to D4 (GPIO6) and the other to GND; the firmware enables internal pull-ups. A KY-040 module also needs its + pin on 3V3, never left open. Below, the EC11 pin layout seen from below with the three encoder pins on one side and two switch pins on the other, the KY-040 module header, and how the knob behaves.</desc>
   <defs>
     <style>
       .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
@@ -27,6 +27,7 @@
   <text class="pin" x="212" y="164" text-anchor="end">D3 / GPIO5</text>
   <text class="pin" x="212" y="204" text-anchor="end">D4 / GPIO6</text>
   <text class="pin" x="212" y="264" text-anchor="end">GND</text>
+  <text class="pin" x="212" y="288" text-anchor="end" fill="#cf222e">3V3</text>
 
   <!-- A, B, push -->
   <path class="logic" d="M220,120 L560,120"/>
@@ -36,6 +37,12 @@
   <text class="s" x="390" y="114" text-anchor="middle">A (often CLK)</text>
   <text class="s" x="390" y="154" text-anchor="middle">B (often DT)</text>
   <text class="s" x="390" y="194" text-anchor="middle">push switch</text>
+
+  <!-- 3.3 V, only for a KY-040 module's + pin -->
+  <path d="M220,284 L540,284" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4" fill="none"/>
+  <polygon points="548,284 538,279 538,289" fill="#cf222e"/>
+  <text class="s" x="390" y="278" text-anchor="middle" fill="#cf222e">3V3 to KY-040 + only, never left open</text>
+  <text class="s" x="556" y="288" fill="#cf222e">KY-040 +   (bare EC11: no wire)</text>
 
   <!-- ground fan-out to C and to the second switch pin -->
   <circle class="node" cx="520" cy="260" r="3"/>
@@ -77,7 +84,7 @@
   <text class="s" x="870" y="244" text-anchor="middle">push</text>
   <path d="M870,230 L870,228" stroke="#1a7f37"/>
 
-  <text class="s" x="40" y="314"><tspan fill="#9a6700" font-weight="600">yellow</tspan> encoder outputs · <tspan fill="#1a7f37" font-weight="600">green</tspan> push switch · <tspan fill="#1f2328" font-weight="600">black</tspan> ground. No resistors needed: the firmware enables the internal pull-ups.</text>
+  <text class="s" x="40" y="314"><tspan fill="#9a6700" font-weight="600">yellow</tspan> encoder outputs · <tspan fill="#1a7f37" font-weight="600">green</tspan> push switch · <tspan fill="#1f2328" font-weight="600">black</tspan> ground · <tspan fill="#cf222e" font-weight="600">red dashed</tspan> 3.3 V for a KY-040 module. No resistors needed on a bare encoder.</text>
 
   <!-- ================= pinout ================= -->
   <rect class="box" x="40" y="334" width="540" height="210" rx="8"/>
