@@ -163,7 +163,7 @@
         <h2>Device</h2>
         <label>Name <input data-k="device.name" maxlength="31"></label>
         <label>Hostname (mDNS name, applied at next reboot) <input data-k="device.hostname" maxlength="31" pattern="[a-zA-Z0-9-]+"></label>
-        <label>Access point password (empty = open) <input data-k="wifi.apPass" type="password" autocomplete="new-password"></label>
+        <label>Access point password (empty = open) <input data-k="wifi.apPass" type="password" autocomplete="new-password" minlength="8" maxlength="63"></label>
       </div>
       <div class="card">
         <h2>Wi-Fi</h2>
@@ -247,14 +247,14 @@
     <div class="card">
       <h2>Firmware update</h2>
       <label>Type <select id="otaType"><option value="fw">Firmware (firmware.bin)</option><option value="fs">Web UI filesystem (littlefs.bin)</option></select></label>
-      <input type="file" id="otaFile" accept=".bin">
+      <label>File <input type="file" id="otaFile" accept=".bin"></label>
       <div class="row gap"><button id="btnOta">Upload</button><progress id="otaProg" value="0" max="100" style="display:none"></progress></div>
     </div>
     <div class="card">
       <h2>Backup / restore</h2>
       <div class="btnrow">
         <a class="button secondary" href="/api/backup" download="ledctrl-backup.json">Download backup</a>
-        <label class="button secondary">Restore… <input type="file" id="restoreFile" accept=".json" hidden></label>
+        <label class="button secondary">Restore… <input type="file" id="restoreFile" accept=".json" class="vh"></label>
       </div>
     </div>
     <div class="card">
@@ -268,6 +268,7 @@
   </div>
 </section>
 </main>
+<div id="offline" role="alert">Controller not responding: values shown are the last known state.</div>
 <div id="toast"></div>
 <script src="app.js"></script>
 </body>

@@ -100,6 +100,7 @@ void knobLoop() {
       if (dir == s_lastDir) mult = gap < 40 ? 4.0f : gap < 100 ? 2.0f : 1.0f;
       s_lastDetentAt = now;
       s_lastDir = dir;
+      StateGuard g;
       engineKnobTurn((float)clicks * cfg.knobStepPct * mult);
     }
   }
@@ -109,7 +110,7 @@ void knobLoop() {
     if (raw != s_btnRaw) { s_btnRaw = raw; s_btnChangedAt = now; }
     if (raw != s_btnStable && now - s_btnChangedAt > 30) {
       s_btnStable = raw;
-      if (s_btnStable) engineKnobPress();      // act on press, not release
+      if (s_btnStable) { StateGuard g; engineKnobPress(); }   // act on press, not release
     }
   }
 }

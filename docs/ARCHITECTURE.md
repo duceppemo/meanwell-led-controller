@@ -9,10 +9,21 @@
 - **The main loop owns the hardware.** HTTP handlers run in the async TCP task, so
   `WebUi` only mutates in-memory structs and queues an action bitmask; `webLoop()` applies
   it from `loop()` (save to flash, reattach PWM pins, reconfigure time, connect Wi-Fi,
-  reboot). This keeps LEDC, LittleFS and Wi-Fi calls on one task.
+  reboot). BLE provisioning queues its Wi-Fi request the same way. The exceptions are the
+  OTA upload, which writes flash from the web task as the data arrives, and
+  `/api/time`, which stores the epoch in NVS directly.
+- **One lock for shared state.** A recursive mutex (`stateLock()` / `StateGuard`) is held
+  by the web middleware around every request, by `engineLoop()`, by `webLoop()` and by the
+  knob's calls into the engine, so a handler never changes `cfg` or `profiles` while the
+  engine is reading them. The action bitmask itself is updated atomically.
 - **Outputs fail safe.** Channels are attached and set to 0 % before networking starts,
-  disabled or unused channel pins are parked at their "off" level, thermal shutdown
-  latches until the temperature drops below the dimming threshold.
+  disabled or unused channel pins, and pins a channel no longer uses, are parked at their
+  "off" level. Thermal shutdown latches until the temperature drops below the dimming
+  threshold, and a lost temperature reading holds the last thermal state instead of
+  releasing it. Pins the chip cannot drive (flash, PSRAM, USB, input-only) are refused
+  when settings are saved, so a bad backup cannot crash the board at boot.
+- **Settings saves do not blink the lights.** `channelsReconfigure()` compares the PWM-related
+  settings with what is applied and only detaches / re-attaches when they changed.
 - **Everything is JSON.** Config and profiles are serialised with ArduinoJson and stored
   in NVS (namespace `cfg`, key `json`; namespace `prof`, one key per profile). The same
   functions back the REST API and the backup / restore file, so there is exactly one
@@ -29,7 +40,8 @@
 `setup()` in [src/main.cpp](../src/main.cpp):
 
 1. Mount LittleFS, load config and profiles from NVS (defaults if missing or corrupt).
-2. `channelsBegin()` attaches PWM at 0 %, `engineBegin()` resets state.
+2. `channelsBegin()` attaches PWM at 0 %, `engineBegin()` resets state, `knobBegin()`
+   starts the encoder sampler if knob pins are set.
 3. `timeBegin()` restores the last persisted epoch from NVS (flagged approximate) and
    starts SNTP with the configured POSIX TZ.
 4. `sensorsBegin()`, `wifiBegin()` (station if credentials exist, otherwise AP),
@@ -42,10 +54,11 @@ runs every 50 ms:
 for each channel:
   level = schedule(active profile, minute of day)      # or manual / off / preview
   level *= cloud factor                                 # if channel.effects
-  level  = max(level, lunarMax * moon illumination)     # if channel.moon
+  level  = max(level, lunarMax * moon illumination)     # if lunar enabled and channel.moon
   level *= master/100 * acclimation * thermal
-  level  = 100 if lightning flash                       # if channel.effects
-  output moves toward level at most slew %/s
+  level  = 100 * thermal if lightning flash              # if channel.effects
+  output moves toward level at most slew %/s            # jumps at once for the knob,
+                                                        # lightning, preview, shutdown
   channelWrite(output)  ->  min/max/gamma -> LEDC duty (inverted if configured)
 relay = any output > 0 (off after delay)
 ```

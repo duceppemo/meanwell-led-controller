@@ -27,13 +27,44 @@ enum : uint32_t {
   ACT_WIFI_CONNECT = 1 << 3, ACT_WIFI_AP = 1 << 4, ACT_REBOOT = 1 << 5,
   ACT_FACTORY = 1 << 6, ACT_TIME_APPLY = 1 << 7, ACT_REMOUNT_FS = 1 << 8,
 };
-static volatile uint32_t s_actions = 0;
+static uint32_t s_actions = 0;            // atomic access only: set by the web / BLE tasks
 static uint32_t s_actionAt = 0;
 static char s_newSsid[33], s_newPass[65];
 static bool s_updateOk = false;
 static String s_updateErr;
+static uint32_t s_updateLastAt = 0;        // last upload chunk, to clean up an abandoned upload
 
-static void queue(uint32_t a) { s_actions |= a; s_actionAt = millis(); }
+static void queue(uint32_t a) { __atomic_fetch_or(&s_actions, a, __ATOMIC_SEQ_CST); s_actionAt = millis(); }
+
+void webQueueWifiConnect(const char* ssid, const char* pass) {
+  StateGuard g;
+  strlcpy(s_newSsid, ssid, sizeof(s_newSsid));
+  strlcpy(s_newPass, pass, sizeof(s_newPass));
+  queue(ACT_WIFI_CONNECT);
+}
+
+// Requests must name this device in the Host header (its IP, hostname or hostname.local).
+// A web page that rebinds its own domain to the controller's IP sends its domain instead.
+static bool hostAllowed(AsyncWebServerRequest* r) {
+  String host = r->host();
+  int colon = host.indexOf(':'); if (colon > 0) host = host.substring(0, colon);
+  host.toLowerCase();
+  if (host.length() == 0) return true;
+  bool ip = true;
+  for (size_t i = 0; i < host.length(); i++) if (!isdigit((unsigned char)host[i]) && host[i] != '.') { ip = false; break; }
+  if (ip) return true;
+  String hn = cfg.hostname; hn.toLowerCase();
+  return host == hn || host == hn + ".local";
+}
+
+// State-changing requests need a JSON body or an X-Requested-With header. A form or link
+// on another site can send neither without the browser asking (CORS preflight) first,
+// and this server answers no preflight.
+static bool callerAllowed(AsyncWebServerRequest* r) {
+  if (r->method() == HTTP_GET || r->method() == HTTP_HEAD) return true;
+  if (r->hasHeader("X-Requested-With")) return true;
+  return r->contentType().startsWith("application/json");
+}
 
 static void sendJson(AsyncWebServerRequest* req, JsonDocument& doc, int code = 200) {
   AsyncResponseStream* res = req->beginResponseStream("application/json");
@@ -63,6 +94,7 @@ static void statusJson(JsonObject o) {
   engineStatusJson(o["engine"].to<JsonObject>());
   o["master"] = cfg.master;
   o["knob"] = knobPresent();
+  o["storageError"] = storageFailed();   // a settings / schedule save to NVS has failed since boot
 }
 
 static bool isCaptiveHost(AsyncWebServerRequest* req) {
@@ -76,6 +108,10 @@ static bool isCaptiveHost(AsyncWebServerRequest* req) {
 
 // ---------- OTA ----------
 static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
+  s_updateLastAt = millis();
+  if (index == 0 && !(hostAllowed(req) && req->hasHeader("X-Requested-With"))) {
+    s_updateOk = false; s_updateErr = "forbidden"; return;   // checked here: the body arrives before any handler runs
+  }
   if (index == 0) {
     bool fs = (req->hasParam("type") && req->getParam("type")->value() == "fs") || filename.indexOf("littlefs") >= 0;
     s_updateOk = false; s_updateErr = "";
@@ -97,6 +133,17 @@ static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, siz
 }
 
 void webBegin() {
+  // Runs before every handler: reject foreign hosts and cross-site writes, and hold the
+  // state lock so handlers never change cfg / profiles while loop() reads them.
+  server.addMiddleware([](AsyncWebServerRequest* r, ArMiddlewareNext next) {
+    if (r->url().startsWith("/api/")) {
+      if (!hostAllowed(r)) { r->send(403, "application/json", "{\"ok\":false,\"error\":\"unknown host\"}"); return; }
+      if (!callerAllowed(r)) { r->send(403, "application/json", "{\"ok\":false,\"error\":\"missing X-Requested-With header\"}"); return; }
+    }
+    StateGuard g;
+    next();
+  });
+
   // ---- status / live data
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest* r) {
     JsonDocument d; statusJson(d.to<JsonObject>()); sendJson(r, d);
@@ -122,6 +169,17 @@ void webBegin() {
   server.on("/api/profiles", HTTP_GET, [](AsyncWebServerRequest* r) {
     JsonDocument d; profilesToJson(d.to<JsonObject>()); sendJson(r, d);
   });
+  // registered before /api/profiles: that handler also matches every path below it
+  auto* hActive = new AsyncCallbackJsonWebHandler("/api/profiles/active", [](AsyncWebServerRequest* r, JsonVariant& json) {
+    int idx = json["index"] | -1;
+    if (idx < 0 || idx >= profiles.count) return sendErr(r, 400, "bad index");
+    profiles.active = idx;
+    queue(ACT_SAVE_PROFILES);
+    sendOk(r);
+  });
+  hActive->setMethod(HTTP_POST);
+  server.addHandler(hActive);
+
   auto* hProf = new AsyncCallbackJsonWebHandler("/api/profiles", [](AsyncWebServerRequest* r, JsonVariant& json) {
     if (!json.is<JsonObject>()) return sendErr(r, 400, "object expected");
     profilesFromJson(json.as<JsonObjectConst>());
@@ -132,16 +190,6 @@ void webBegin() {
   hProf->setMethod(HTTP_POST | HTTP_PUT);
   hProf->setMaxContentLength(49152);
   server.addHandler(hProf);
-
-  auto* hActive = new AsyncCallbackJsonWebHandler("/api/profiles/active", [](AsyncWebServerRequest* r, JsonVariant& json) {
-    int idx = json["index"] | -1;
-    if (idx < 0 || idx >= profiles.count) return sendErr(r, 400, "bad index");
-    profiles.active = idx;
-    queue(ACT_SAVE_PROFILES);
-    sendOk(r);
-  });
-  hActive->setMethod(HTTP_POST);
-  server.addHandler(hActive);
 
   // ---- control
   auto* hMode = new AsyncCallbackJsonWebHandler("/api/mode", [](AsyncWebServerRequest* r, JsonVariant& json) {
@@ -237,7 +285,10 @@ void webBegin() {
   server.on("/api/backup", HTTP_GET, [](AsyncWebServerRequest* r) {
     JsonDocument d;
     d["fw"] = FW_VERSION;
-    configToJson(d["config"].to<JsonObject>(), true);
+    // Wi-Fi passwords only go to clients on the home network, never to someone who joined
+    // the fallback access point (which may be open)
+    bool viaAp = wifiIsAP() && r->client() && r->client()->localIP() == WiFi.softAPIP();
+    configToJson(d["config"].to<JsonObject>(), !viaAp);
     profilesToJson(d["profiles"].to<JsonObject>());
     AsyncResponseStream* res = r->beginResponseStream("application/json");
     res->addHeader("Content-Disposition", "attachment; filename=\"ledctrl-backup.json\"");
@@ -272,14 +323,23 @@ void webBegin() {
   }
 
   // ---- static UI
-  server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("max-age=300");
+  // no-cache: the browser revalidates, so a new web UI shows up at once after an update
+  server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache");
 
   server.onNotFound([](AsyncWebServerRequest* r) {
     if (r->url().startsWith("/api/")) { sendErr(r, 404, "not found"); return; }
     if (isCaptiveHost(r)) { r->redirect("http://" + WiFi.softAPIP().toString() + "/"); return; }
     if (!LittleFS.exists("/www/index.html")) {
-      r->send(200, "text/html", "<h2>LED controller</h2><p>Web UI not installed. Upload the filesystem image "
-                                "(<code>pio run -t uploadfs</code>) or use the REST API under /api/.</p>");
+      // minimal page with an upload form, so a lost or half-written UI can be put back from a browser
+      r->send(200, "text/html",
+        "<!doctype html><meta name=viewport content='width=device-width'><h2>LED controller</h2>"
+        "<p>Web UI not installed. Upload <code>littlefs.bin</code> here, or run <code>pio run -t uploadfs</code>. "
+        "The REST API under /api/ still works.</p>"
+        "<input type=file id=f accept=.bin> <button onclick=u()>Upload web UI</button><p id=m></p>"
+        "<script>function u(){var f=document.getElementById('f').files[0];if(!f)return;var d=new FormData();"
+        "d.append('update',f,f.name);var x=new XMLHttpRequest();x.open('POST','/api/update?type=fs');"
+        "x.setRequestHeader('X-Requested-With','ledctrl');x.onload=function(){document.getElementById('m').textContent="
+        "x.status==200?'Done, rebooting. Reload in 20 s.':'Failed: '+x.responseText};x.send(d)}</script>");
       return;
     }
     r->send(404, "text/plain", "Not found");
@@ -294,9 +354,16 @@ void webBegin() {
 void webRequestFactoryReset() { queue(ACT_FACTORY); }
 
 void webLoop() {
-  if (!s_actions) return;
+  // an upload the client abandoned never gets its final chunk: free Update and remount the UI
+  if (Update.isRunning() && millis() - s_updateLastAt > 30000) {
+    log_w("OTA upload abandoned");
+    Update.abort();
+    if (!LittleFS.begin(false)) log_e("LittleFS remount failed");
+  }
+  if (!__atomic_load_n(&s_actions, __ATOMIC_SEQ_CST)) return;
   if (millis() - s_actionAt < 150) return;   // let the HTTP response go out first
-  uint32_t a = s_actions; s_actions = 0;
+  uint32_t a = __atomic_exchange_n(&s_actions, 0, __ATOMIC_SEQ_CST);
+  StateGuard guard;
 
   if (a & ACT_FACTORY) {
     log_w("factory reset");

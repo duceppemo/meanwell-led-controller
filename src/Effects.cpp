@@ -37,13 +37,14 @@ float CloudSim::factor(uint32_t now) {
 
 void LightningSim::start(uint32_t seconds) {
   uint32_t now = millis();
-  m_end = now + seconds * 1000UL;
+  m_end = now + min<uint32_t>(seconds, 3600) * 1000UL;
+  m_active = true;
   m_nextGroup = now + random(500, 3000);
   m_inPulse = false; m_pulsesLeft = 0;
 }
 
 bool LightningSim::flashOn(uint32_t now) {
-  if (now >= m_end) return false;
+  if (!stormActive(now)) { m_active = false; m_inPulse = false; return false; }
   if (m_inPulse) {
     if ((int32_t)(now - m_pulseEnd) < 0) return true;
     m_inPulse = false; m_gapEnd = now + random(60, 220);

@@ -28,9 +28,16 @@ let cfg = null, prof = null, st = null, selProf = 0, selCh = 0, manualTimer = nu
 
 /* ---------------- helpers ---------------- */
 async function api(path, body, method) {
-  const o = { method: method || (body ? 'POST' : 'GET'), headers: {} };
+  // X-Requested-With marks the call as coming from this page: the firmware rejects
+  // state-changing requests without it, so a page on another site cannot send them.
+  const o = { method: method || (body ? 'POST' : 'GET'), headers: { 'X-Requested-With': 'ledctrl' } };
   if (body) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
-  const r = await fetch('/api/' + path, o);
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 6000);
+  o.signal = ac.signal;
+  let r;
+  try { r = await fetch('/api/' + path, o); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The controller did not answer' : 'Cannot reach the controller'); }
+  finally { clearTimeout(to); }
   let j = null; try { j = await r.json(); } catch (e) { }
   if (!r.ok) throw new Error((j && j.error) || r.statusText);
   return j;
@@ -51,6 +58,29 @@ function bindForm(root, obj) {
     const v = getPath(obj, el.dataset.k);
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v;
   });
+}
+// Browser validation (min, max, step, pattern, minlength) never runs because the forms are
+// not submitted, so check it here. Returns false and points at the first bad field.
+function formValid(root) {
+  for (const el of root.querySelectorAll('input, select')) {
+    if (!el.checkValidity()) {
+      const lbl = el.closest('label'), name = lbl ? lbl.textContent.trim().split('\n')[0] : (el.getAttribute('aria-label') || el.dataset.k);
+      toast((name || 'A field') + ': ' + el.validationMessage, true);
+      el.focus();
+      return false;
+    }
+  }
+  return true;
+}
+// Body for POST /api/config. Leaves out values other controls own, so saving a form never
+// rolls them back to what they were when the page loaded: Wi-Fi network and password (set
+// with Connect), master level (dashboard slider) and the acclimation start (Start now).
+function configBody() {
+  const b = JSON.parse(JSON.stringify(cfg));
+  delete b.master;
+  if (b.wifi) { delete b.wifi.ssid; delete b.wifi.pass; }
+  if (b.acclimation) delete b.acclimation.startEpoch;
+  return b;
 }
 function readForm(root, obj) {
   root.querySelectorAll('[data-k]').forEach(el => {
@@ -89,7 +119,7 @@ function renderStatus() {
     list.innerHTML = e.channels.map((c, i) => `<div class="ch">
       <div class="row"><span class="dot" style="background:${COLORS[i]}"></span><b class="nm"></b><span class="pct"></span></div>
       <div class="bar"><div class="fill" style="background:${COLORS[i]}"></div><div class="tgt"></div></div>
-      <input type="range" min="0" max="100" step="1" class="man" data-i="${i}">
+      <input type="range" min="0" max="100" step="1" class="man" data-i="${i}" aria-label="Manual level, ${esc(c.name)}">
       <div class="sub muted small"></div></div>`).join('');
     list.querySelectorAll('.man').forEach(r => r.oninput = sendManual);
   }
@@ -111,6 +141,8 @@ function renderStatus() {
   $('#nowThermal').textContent = e.shutdown ? 'SHUTDOWN (over temperature)' : e.thermal < 0.999 ? 'dimmed to ' + fmt(e.thermal * 100) + ' %' : 'ok';
   $('#nowAccl').textContent = e.acclimation < 0.999 ? fmt(e.acclimation * 100) + ' %' : 'off / complete';
   $('#nowRelay').textContent = e.relay ? 'on' : 'off';
+  $('#btnAcclNow').disabled = !st.time.known;
+  $('#btnAcclNow').title = st.time.known ? '' : 'Set the clock first (Settings → Time)';
   $('#btnPreview').textContent = e.mode === 'preview' ? 'Stop preview (' + hhmm(e.simMinute || 0) + ')' : 'Preview day (60 s)';
   $('#btnStorm').textContent = e.stormS > 0 ? 'Stop storm (' + e.stormS + ' s)' : 'Storm (60 s)';
   if ($('#tab-sched').classList.contains('active')) drawGraph();
@@ -125,7 +157,8 @@ function sendManual() {
 }
 $$('#modeBtns button').forEach(b => b.onclick = () => {
   const body = { mode: b.dataset.mode };
-  if (b.dataset.mode === 'manual') body.levels = st.engine.channels.map(c => Math.round(c.output));
+  // start Manual from the level before master scaling: the engine applies master again
+  if (b.dataset.mode === 'manual') body.levels = st.engine.channels.map(c => Math.round(c.base != null ? c.base : c.output));
   api('mode', body).then(poll).catch(fail);
 });
 $('#pause').onchange = e => {
@@ -176,10 +209,15 @@ function renderSched() {
   $$('#chTabs button').forEach(b => b.onclick = () => { selCh = Number(b.dataset.i); renderSched(); });
   const tb = $('#points tbody');
   tb.innerHTML = p.channels[selCh].map((pt, i) => `<tr>
-    <td><input type="time" value="${hhmm(pt[0])}" data-i="${i}" class="pt-t"></td>
-    <td><input type="number" min="0" max="100" step="1" value="${Math.round(pt[1] * 10) / 10}" data-i="${i}" class="pt-l"></td>
-    <td><button type="button" class="secondary pt-x" data-i="${i}">✕</button></td></tr>`).join('');
-  tb.querySelectorAll('.pt-t').forEach(el => el.onchange = () => { p.channels[selCh][el.dataset.i][0] = toMin(el.value); renderSched(); });
+    <td><input type="time" value="${hhmm(pt[0])}" data-i="${i}" class="pt-t" aria-label="Point ${i + 1} time"></td>
+    <td><input type="number" min="0" max="100" step="1" value="${Math.round(pt[1] * 10) / 10}" data-i="${i}" class="pt-l" aria-label="Point ${i + 1} level %"></td>
+    <td><button type="button" class="secondary pt-x" data-i="${i}" aria-label="Delete point ${i + 1}">✕</button></td></tr>`).join('');
+  // Chromium fires change on every typed segment of a time input: update the graph only,
+  // and re-sort / rebuild the table once the field loses focus.
+  tb.querySelectorAll('.pt-t').forEach(el => {
+    el.onchange = () => { if (el.value) { p.channels[selCh][el.dataset.i][0] = toMin(el.value); drawGraph(); } };
+    el.onblur = () => renderSched();
+  });
   tb.querySelectorAll('.pt-l').forEach(el => el.onchange = () => { p.channels[selCh][el.dataset.i][1] = Math.min(100, Math.max(0, Number(el.value))); drawGraph(); });
   tb.querySelectorAll('.pt-x').forEach(el => el.onclick = () => { p.channels[selCh].splice(el.dataset.i, 1); renderSched(); });
   $('#btnAddPt').disabled = p.channels[selCh].length >= cfg.maxPoints;
@@ -217,7 +255,7 @@ function drawGraph() {
 $('#graph').onclick = ev => {
   const cv = $('#graph'), r = cv.getBoundingClientRect();
   const L = 34, R = 10, T = 10, B = 22, w = r.width - L - R, h = r.height - T - B;
-  const m = Math.round(Math.min(1439, Math.max(0, (ev.clientX - r.left - L) / w * 1440)) / 5) * 5;
+  const m = Math.min(1435, Math.round(Math.max(0, (ev.clientX - r.left - L) / w * 1440) / 5) * 5);
   const l = Math.round(Math.min(100, Math.max(0, (T + h - (ev.clientY - r.top)) / h * 100)));
   const pts = curP().channels[selCh];
   if (pts.length >= cfg.maxPoints) return toast('Max ' + cfg.maxPoints + ' points', true);
@@ -246,21 +284,38 @@ async function saveProfiles(msg) {
   try { await api('profiles', prof); toast(msg || 'Schedules saved'); await loadProfiles(); poll(); } catch (e) { fail(e); }
 }
 $('#btnSaveProf').onclick = () => saveProfiles();
-$('#btnActive').onclick = () => { prof.active = selProf; saveProfiles('"' + curP().name + '" is now active'); };
+// Only switches the active profile; unsaved curve edits stay unsaved.
+$('#btnActive').onclick = async () => {
+  try { await api('profiles/active', { index: selProf }); prof.active = selProf; renderSched(); toast('"' + curP().name + '" is now active'); poll(); }
+  catch (e) { fail(e); }
+};
 
 /* ---------------- effects ---------------- */
-function renderFx() {
-  bindForm($('#fxForm'), cfg);
+function renderFx(bind = true) {
+  if (bind) bindForm($('#fxForm'), cfg);
   const a = cfg.acclimation;
   if (a.enabled && a.startEpoch) {
     const days = (Date.now() / 1000 - a.startEpoch) / 86400;
     $('#acclInfo').textContent = days >= a.days ? 'completed' : 'day ' + Math.floor(days + 1) + ' of ' + a.days + ' (' + fmt(st ? st.engine.acclimation * 100 : 0) + ' %)';
   } else $('#acclInfo').textContent = '';
 }
-$('#btnSaveFx').onclick = async () => { readForm($('#fxForm'), cfg); try { await api('config', cfg); toast('Effects saved'); await loadConfig(); } catch (e) { fail(e); } };
-$('#btnAcclNow').onclick = async () => {
+$('#btnSaveFx').onclick = async () => {
+  if (!formValid($('#fxForm'))) return;
   readForm($('#fxForm'), cfg);
-  try { await api('acclimation/start', { start: cfg.acclimation.start, days: cfg.acclimation.days }); toast('Acclimation started'); await loadConfig(); } catch (e) { fail(e); }
+  try { await api('config', configBody()); toast('Effects saved'); await loadConfig('fx'); } catch (e) { fail(e); }
+};
+$('#btnAcclNow').onclick = async () => {
+  if (!formValid($('#fxForm'))) return;
+  readForm($('#fxForm'), cfg);
+  try {
+    await api('acclimation/start', { start: cfg.acclimation.start, days: cfg.acclimation.days });
+    // take only the acclimation state from the device, so other unsaved edits stay in the form
+    const c = await api('config');
+    cfg.acclimation = c.acclimation;
+    $('[data-k="acclimation.enabled"]').checked = !!c.acclimation.enabled;
+    renderFx(false);
+    toast('Acclimation started');
+  } catch (e) { fail(e); }
 };
 
 /* ---------------- settings ---------------- */
@@ -276,15 +331,15 @@ function renderSet() {
   $('#wfSsid').value = $('#wfSsid').value || cfg.wifi.ssid;
   $('#chTable tbody').innerHTML = cfg.channels.slice(0, cfg.maxChannels).map((c, i) => `<tr>
     <td>${i + 1}</td>
-    <td><input type="checkbox" data-k="channels.${i}.enabled"></td>
-    <td><input data-k="channels.${i}.name" maxlength="15" style="min-width:110px"></td>
-    <td><input type="number" min="-1" max="48" data-k="channels.${i}.pin"></td>
-    <td><input type="checkbox" data-k="channels.${i}.invert"></td>
-    <td><input type="number" min="0" max="100" step="0.5" data-k="channels.${i}.min"></td>
-    <td><input type="number" min="0" max="100" step="0.5" data-k="channels.${i}.max"></td>
-    <td><input type="number" min="0.2" max="4" step="0.1" data-k="channels.${i}.gamma"></td>
-    <td><input type="checkbox" data-k="channels.${i}.moon"></td>
-    <td><input type="checkbox" data-k="channels.${i}.effects"></td></tr>`).join('');
+    <td><input type="checkbox" data-k="channels.${i}.enabled" aria-label="Channel ${i + 1} enabled"></td>
+    <td><input data-k="channels.${i}.name" maxlength="15" style="min-width:110px" aria-label="Channel ${i + 1} name"></td>
+    <td><input type="number" min="-1" max="48" data-k="channels.${i}.pin" aria-label="Channel ${i + 1} GPIO"></td>
+    <td><input type="checkbox" data-k="channels.${i}.invert" aria-label="Channel ${i + 1} invert"></td>
+    <td><input type="number" min="0" max="100" step="0.5" data-k="channels.${i}.min" aria-label="Channel ${i + 1} minimum %"></td>
+    <td><input type="number" min="0" max="100" step="0.5" data-k="channels.${i}.max" aria-label="Channel ${i + 1} maximum %"></td>
+    <td><input type="number" min="0.2" max="4" step="0.1" data-k="channels.${i}.gamma" aria-label="Channel ${i + 1} gamma"></td>
+    <td><input type="checkbox" data-k="channels.${i}.moon" aria-label="Channel ${i + 1} moonlight"></td>
+    <td><input type="checkbox" data-k="channels.${i}.effects" aria-label="Channel ${i + 1} effects"></td></tr>`).join('');
   bindForm($('#chTable'), cfg);
   if (st) {
     $('#wifiState').textContent = st.wifi.connected ? 'connected to ' + st.wifi.ssid + ' (' + st.wifi.ip + ')' : st.wifi.ap ? 'access point mode, not connected' : 'not connected';
@@ -292,26 +347,29 @@ function renderSet() {
   }
 }
 $('#btnSaveSet').onclick = async () => {
+  if (!formValid($('#setForm'))) return;
   readForm($('#setForm'), cfg);
-  try { await api('config', cfg); toast('Settings saved'); await loadConfig(); } catch (e) { fail(e); }
+  try { await api('config', configBody()); toast('Settings saved'); await loadConfig('set'); } catch (e) { fail(e); }
 };
 $('#btnScan').onclick = async () => {
   $('#wifiState').textContent = 'scanning…';
   try {
+    // the first call starts a scan, which takes up to ~4 s; ask again until results arrive
     let nets = (await api('wifi/scan')).networks;
-    if (!nets.length) { await new Promise(r => setTimeout(r, 2500)); nets = (await api('wifi/scan')).networks; }
+    for (let i = 0; i < 6 && !nets.length; i++) { await new Promise(r => setTimeout(r, 1500)); nets = (await api('wifi/scan')).networks; }
     nets.sort((a, b) => b.rssi - a.rssi);
     const seen = new Set();
-    $('#scanList').innerHTML = nets.filter(n => n.ssid && !seen.has(n.ssid) && seen.add(n.ssid))
-      .map(n => `<div data-ssid="${esc(n.ssid)}"><span>${n.secure ? '🔒 ' : ''}${esc(n.ssid)}</span><span class="muted">${n.rssi} dBm</span></div>`).join('') || '<div class="muted">nothing found, try again</div>';
-    $$('#scanList div[data-ssid]').forEach(d => d.onclick = () => { $('#wfSsid').value = d.dataset.ssid; $('#wfPass').focus(); });
-    $('#wifiState').textContent = nets.length + ' networks';
+    const list = nets.filter(n => n.ssid && !seen.has(n.ssid) && seen.add(n.ssid));
+    $('#scanList').innerHTML = list.map(n => `<button type="button" data-ssid="${esc(n.ssid)}"><span>${n.secure ? '🔒 ' : ''}${esc(n.ssid)}</span><span class="muted">${n.rssi} dBm</span></button>`).join('') || '<div class="muted">nothing found, try again</div>';
+    $$('#scanList button[data-ssid]').forEach(d => d.onclick = () => { $('#wfSsid').value = d.dataset.ssid; $('#wfPass').focus(); });
+    $('#wifiState').textContent = list.length + ' networks';
   } catch (e) { fail(e); }
 };
 $('#btnConnect').onclick = async () => {
   const ssid = $('#wfSsid').value.trim(); if (!ssid) return toast('SSID required', true);
   try {
     await api('wifi', { ssid, pass: $('#wfPass').value });
+    cfg.wifi.ssid = ssid;
     toast('Connecting to ' + ssid + '… if you are on the access point, rejoin your network and open http://' + cfg.device.hostname + '.local');
   } catch (e) { fail(e); }
 };
@@ -322,7 +380,8 @@ function renderSys() {
   const up = st.uptimeS, d = Math.floor(up / 86400), hh = Math.floor(up % 86400 / 3600), mm = Math.floor(up % 3600 / 60);
   const rows = [['Firmware', st.fw], ['Uptime', (d ? d + 'd ' : '') + hh + 'h ' + mm + 'm'], ['Free heap', Math.round(st.heap / 1024) + ' kB'],
     ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', st.time.now + ' (' + st.time.tz + ')'],
-    ['Local temp sensor', st.sensors.local ? 'DS18B20 found' : 'none']];
+    ['Local temp sensor', st.sensors.local ? 'DS18B20 found' : 'none'],
+    ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];
   $('#sysInfo').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
 }
 $('#btnReboot').onclick = () => confirm('Reboot the controller?') && api('reboot').then(() => toast('Rebooting…')).catch(fail);
@@ -336,29 +395,57 @@ $('#btnOta').onclick = () => {
   const xhr = new XMLHttpRequest(), prog = $('#otaProg');
   prog.style.display = ''; prog.value = 0; $('#btnOta').disabled = true;
   xhr.upload.onprogress = ev => { if (ev.lengthComputable) prog.value = ev.loaded / ev.total * 100; };
-  xhr.onload = () => { $('#btnOta').disabled = false; prog.style.display = 'none'; xhr.status === 200 ? toast('Update done, rebooting…') : toast('Update failed: ' + xhr.responseText, true); };
+  xhr.onload = () => {
+    $('#btnOta').disabled = false; prog.style.display = 'none';
+    if (xhr.status === 200) { toast('Update done, rebooting… the page reloads when the controller is back'); reloadWhenBack(); return; }
+    let msg = xhr.responseText; try { msg = JSON.parse(msg).error || msg; } catch (e) { }
+    toast('Update failed: ' + msg, true);
+  };
   xhr.onerror = () => { $('#btnOta').disabled = false; prog.style.display = 'none'; toast('Upload error', true); };
-  xhr.open('POST', '/api/update?type=' + type); xhr.send(fd);
+  xhr.open('POST', '/api/update?type=' + type);
+  xhr.setRequestHeader('X-Requested-With', 'ledctrl');
+  xhr.send(fd);
 };
+// After an update or reboot: wait for the device to go away and come back, then reload so
+// the browser picks up a new web UI.
+async function reloadWhenBack() {
+  clearTimeout(pollTimer);
+  const t0 = Date.now();
+  await new Promise(r => setTimeout(r, 4000));
+  while (Date.now() - t0 < 90000) {
+    try { await api('status'); location.reload(); return; } catch (e) { }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  poll();
+}
 $('#restoreFile').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (!j.config && !j.profiles) throw new Error('not a backup file');
-    if (!confirm('Restore settings' + (j.profiles ? ' and schedules' : '') + ' from ' + f.name + '?')) return;
-    await api('restore', j); toast('Restored'); await loadConfig(); await loadProfiles(); poll();
+    if (confirm('Restore settings' + (j.profiles ? ' and schedules' : '') + ' from ' + f.name + '?')) {
+      await api('restore', j); toast('Restored'); await loadConfig(); await loadProfiles(); poll();
+    }
   } catch (err) { fail(err); }
-  e.target.value = '';
+  finally { e.target.value = ''; }
 };
 
 /* ---------------- loading / polling ---------------- */
-async function loadConfig() { cfg = await api('config'); renderFx(); renderSet(); if (prof) renderSched(); }
+// which = 'fx' or 'set' rebinds only that form, so unsaved edits on the other one survive
+async function loadConfig(which) {
+  cfg = await api('config');
+  if (which !== 'set') renderFx();
+  if (which !== 'fx') renderSet();
+  if (prof) renderSched();
+}
 async function loadProfiles() { prof = await api('profiles'); if (cfg) renderSched(); }
 let pollTimer = null, failures = 0;
 async function poll() {
   clearTimeout(pollTimer);
   try { st = await api('status'); failures = 0; renderStatus(); }
-  catch (e) { if (++failures === 3) toast('Lost connection to the controller', true); }
+  catch (e) { failures++; }
+  // after two missed polls the values on screen are stale: say so until it answers again
+  document.body.classList.toggle('offline', failures >= 2);
   pollTimer = setTimeout(poll, st && st.engine.mode === 'preview' ? 700 : 2000);
 }
 (async () => {

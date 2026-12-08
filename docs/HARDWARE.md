@@ -21,12 +21,17 @@ at 0 V; for those, or to kill the ~0.5 W standby draw, use the optional relay ou
 
 | Driver | Type | Dimming input | Min. level | Dims to off | Notes |
 |---|---|---|---|---|---|
-| XLG-100-H-AB | constant power, 100 W | 0–10 V / 10 V PWM 100 Hz–3 kHz / 10–100 kΩ | ~8 % | yes | source current 100 µA |
+| XLG-100-H-AB | constant power, 100 W | 0–10 V / 10 V PWM 100 Hz–3 kHz / 10–100 kΩ | ~8 % | yes | source current 100 µA; as for all XLG, keep PWM ≤ 2 kHz |
 | XLG-240-M-AB | constant power, 240 W | same | ~8 % | yes | **above 2 kHz PWM the output only starts at 10–15 % duty**, keep ≤ 2 kHz |
 | HLG-320H-C1750-B | constant current 1750 mA, 91–183 V | same (0–10 V) | ~6 % | yes | newer "C" series, unlike HLG-xxxH-B |
 
 Set each channel's **Min %** in Settings → Channels to the figure above (8 for the XLG
-channels, 6 for the HLG-C channel). The firmware's 1 kHz default suits all three.
+channels, 6 for the HLG-C channel). The firmware's 1 kHz default suits all three drivers
+with option A or B below; option C without its pull-up needs 500 Hz or less.
+
+These figures are from the Mean Well datasheets as summarised for this project. Check the
+current datasheet of your exact model before relying on the minimum level or on dimming
+to off.
 
 The dimming input is isolated from the LED output on the XLG/ELG "AB" types and on the
 HLG "B" types (check the block diagram of your exact model). Tie the ESP32 ground to
@@ -54,16 +59,28 @@ Keep the PWM frequency at **≤ 1 kHz** with this circuit. If several drivers sh
 channel, the current adds up (100 µA × N), which is fine for the transistor.
 
 **Boot state matters.** Until the firmware configures the pins (a few hundred ms after
-power-up, longer after a crash) every GPIO floats. With an open-collector stage a floating
-GPIO means the transistor is off and the driver runs at **100 %**. Add a **10 kΩ pull-up
-from the base/gate to 3.3 V** so the transistor is on (driver at 0 %) whenever the GPIO is
-not driven. The firmware also parks every unused channel pin at its "off" level.
+power-up, longer after a crash) the GPIOs are not driven; at most a weak internal pull is
+active. With an open-collector stage an undriven GPIO means the transistor is off and the
+driver runs at **100 %**. Add a **10 kΩ pull-up from the base/gate to 3.3 V** so the
+transistor is on (driver at 0 %) whenever the GPIO is not driven. The firmware also parks
+every unused channel pin at its "off" level.
 
-### B. Open-collector with an external 12 V pull-up (clean edges, many drivers per channel)
+The BC547 is the safer part at 3.3 V. A 2N7000's gate threshold can be as high as 3 V,
+which is enough for one driver's 100 µA but leaves little margin with option B.
 
-Same as A, plus a **10 kΩ resistor from DIM+ to +12 V** (any 12 V supply whose ground is
-tied to DIM-). Gives a crisp 0–12 V PWM; the drivers' dimming input is rated to accept
-it. Still inverted → tick Invert.
+> **If the controller loses power, the light goes to full.** The boot pull-up takes its
+> current from the controller's 3.3 V. Without it (5 V supply failed, USB or J1 unplugged,
+> XIAO pulled from its socket) the transistor turns off and the driver's own source pulls
+> DIM+ up to 100 %. A cut DIM cable does the same, and in all these cases thermal
+> protection is gone too. Where that matters, feed the controller from the same switched
+> mains as the driver, or fit the relay with a contact that is **open when its coil has no
+> power**, so a dead controller also cuts mains to the driver. Option C behaves the same.
+
+### B. Open-collector with an external pull-up (clean edges, many drivers per channel)
+
+Same as A, plus a **10 kΩ resistor from DIM+ to a +10 V supply** whose ground is tied to
+DIM-. Gives a crisp 0–10 V PWM. Mean Well specifies a 10 V PWM amplitude; use 12 V only if
+your driver's datasheet lists it as allowed on DIM+. Still inverted → tick Invert.
 
 ### C. Optocoupler (galvanic isolation, e.g. long cable runs or multiple mains drivers)
 
@@ -77,7 +94,8 @@ joined to DIM-, otherwise the isolation is lost.
 **Boot state.** R2 from the GPIO to 3.3 V keeps about 1.6 mA in the LED while the GPIO
 floats, enough to hold DIM+ low against the driver's 100 µA, so the light stays off until
 the firmware runs. If you fit the optional 12 V pull-up R3, it draws 1.2 mA, so drop R2 to
-470 Ω to keep that margin.
+470 Ω and use a PC817 of rank B or better (CTR ≥ 130 %): an unranked part can have half
+that, which is not enough to hold DIM+ low at boot. A larger R3 (22–47 kΩ) also helps.
 
 **Speed.** A PC817 turns off slowly, in tens of µs with a 100 µA load. Keep PWM at
 **≤ 500 Hz** without R3 and **≤ 1 kHz** with it.
@@ -86,21 +104,27 @@ Pinout of the PC817 DIP-4, top view: **1 anode, 2 cathode, 3 emitter, 4 collecto
 pin 1 marked by a dot. LTV-817 and EL817 use the same pinout.
 
 ### Non-inverting alternative
-A 74HCT125/74AHCT125 buffer at 5 V followed by a MOSFET with 12 V pull-up gives
-non-inverted drive, but the firmware's Invert flag makes options A–C just as good.
+A low-side transistor or MOSFET always inverts. For a non-inverted signal put an inverting
+gate in front of it, for example a 74HCT14 at 5 V. The firmware's Invert flag makes this
+unnecessary: options A–C work just as well with Invert ticked.
 
 ## Default pin maps
 
 | Target | PWM channels (GPIO) | 1-Wire | Button | Status LED |
 |---|---|---|---|---|
-| esp32dev (WROOM-32) | 25, 26, 27, 14, 32, 33, 13, 23 | 4 | 0 (BOOT) | 2 (on-board LED) |
+| esp32dev (WROOM-32) | 25, 26, 27, 22, 32, 33, 13, 23 | 4 | 0 (BOOT) | 2 (on-board LED) |
 | **xiao-c3** (Seeed XIAO ESP32-C3) | 3, 7, 10 (D1, D5, D10); 1 channel enabled by default | 21 (D6) | 9 (BOOT) | none; knob on D2/D3/D4 (GPIO 4/5/6), suggested relay pin D7 (GPIO 20) |
 | esp32-c3-devkitm-1 | 3, 4, 5, 6, 7, 10 | 1 | 9 (BOOT) | on-board RGB LED (GPIO 8) |
 | esp32-s3-devkitc-1 | 4, 5, 6, 7, 15, 16, 17, 18 | 8 | 0 (BOOT) | on-board RGB LED (GPIO 48 on v1.0; v1.1 moved it to GPIO 38, so the blink only works on v1.0) |
 
 Pins are only defaults and can be changed from the web UI. Avoid GPIO 0, 2, 12, 15 on
-the classic ESP32 for outputs (boot strapping pins) and GPIO 34–39 (input only). On the
-C3 avoid GPIO 2, 8, 9 (strapping) and 18/19 (USB).
+the classic ESP32 for outputs (boot strapping pins), GPIO 14 (pulses during boot) and
+GPIO 34–39 (input only). On the C3 avoid GPIO 2, 8, 9 (strapping) and 18/19 (USB).
+
+The firmware refuses pins the chip cannot use for the job: the SPI flash pins (6–11 on the
+classic ESP32, 12–17 on the C3, 26–37 on the S3), the USB pins, and input-only pins for
+outputs. A refused pin keeps its previous value, which also protects a board from a backup
+made on a different board type.
 
 ![Header pinouts of the XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its firmware default: PWM channels, 1-Wire, button, LEDs, UART, and pins to avoid](images/pin_maps.svg)
 
@@ -112,26 +136,32 @@ S3-DevKitC-1 v1.1) and the standard XIAO footprint. Many "ESP32 dev board" clone
 
 With a board at each light bar, each XIAO runs one channel: GPIO 3 (**D1**) drives the
 transistor stage, **D2/D3/D4** take the optional knob, **D6** (GPIO 21) takes the DS18B20,
-and **D7** (GPIO 20) is free for a relay. Power it from the 5 V pad or USB-C. Attach the u.FL antenna; the board has no
-PCB antenna. There is no user LED, so Wi-Fi state is only visible in the UI and serial
+and **D7** (GPIO 20) is free for a relay. Power it from the 5 V pad or USB-C, not both at
+once unless a diode is in series with the 5 V pad (the perfboard has one). Attach the
+u.FL antenna; the board has no PCB antenna.
+
+D6 (GPIO 21) is also the chip's UART TX, so the ROM boot messages appear on the 1-Wire line
+for a moment at reset. The DS18B20 ignores them. D7 (GPIO 20) is UART RX. There is no user LED, so Wi-Fi state is only visible in the UI and serial
 log; the BOOT button still gives the 5 s access-point and 15 s factory-reset gestures.
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on 20 by 18 holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3, 5 V terminal J1 and driver terminal J2 along the bottom edge, with R1, R2, R3, Q1, C1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on 20 by 18 holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3, 5 V terminal J1 and driver terminal J2 along the bottom edge, with R1, R2, R3, Q1, C1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a 20 × 18 hole piece of 2.54 mm perfboard. It carries
-the open-collector stage from option A, the DS18B20 pull-up, a knob header and a 5 V input.
+the open-collector stage from option A, the DS18B20 pull-up, a knob header and a 5 V input
+with a protection diode.
 Columns are lettered and rows numbered in the same way on both views, so a hole keeps its
 name when you flip the board.
 
 - Lay the wires with tinned copper wire or solder bridges, following the solder-side
   view. That view is mirrored left to right.
-- Mount the XIAO on female headers. Two wires run underneath it, so it must not sit flat on
-  the board.
+- Mount the XIAO on female headers so it can be unplugged for flashing or replacement.
 - For a 2N7000 instead of the BC547, use the same holes with the flat face turned toward
   the top edge, and change R1 to 100 Ω.
-- Power the board from J1 or from USB-C, never both at once.
+- The Schottky diode D1 in series with J1 lets you plug in USB-C for flashing while J1 is
+  powered, and protects against a reversed supply. The XIAO then runs at about 4.6 V,
+  which its 3.3 V regulator handles.
 - The knob header J4 has a + pin at 3.3 V for a KY-040 module, fed through the insulated
   wire W1 on the component side. A bare encoder leaves it free.
 - There is no relay header. D7 is free if you want to wire a relay module by hand.
@@ -154,7 +184,12 @@ external system can also post a temperature / humidity to `POST /api/sensors`.
   Swapping GND and VDD destroys the sensor. Probe wire colours vary by seller, so check
   them against that order before powering up.
 - The firmware reads the first sensor on the bus every 10 s. The default thresholds of
-  45 / 55 / 65 °C suit a sensor on the LED bar's heat sink.
+  45 / 55 / 65 °C suit a sensor on the LED bar's heat sink. A local DS18B20 takes
+  priority over a temperature posted to the API.
+- If the reading is lost (unplugged sensor, bad read, posted value older than 10 min), the
+  firmware holds the last thermal state: a shutdown stays latched and derating stays where
+  it was, so a lost sensor never sends a hot fixture back to full power. It recovers with
+  the next good reading.
 
 ## Knob (optional rotary encoder)
 
@@ -187,7 +222,8 @@ together, so one contact closing drags the other signal low. The knob then skips
 and steps the wrong way.
 
 If the light dims when you turn clockwise, tick Reverse direction in Settings → Knob, or
-swap A and B.
+swap A and B. Datasheets differ on whether the A-C-B pin order is drawn from above or
+below, so the direction may come out reversed; that is all a swap does.
 
 The firmware samples the encoder every 0.5 ms and accepts a level only after two equal
 readings, so contact bounce is ignored. A click counts only when the encoder reaches its
@@ -204,12 +240,25 @@ Any spare GPIO can drive a relay module (or SSR) that switches the drivers' AC i
 firmware turns it on when any channel is above 0 % and off after a configurable delay once
 everything is at 0 %. Use an opto-isolated relay module; drive it through its IN pin.
 
+- Pick a module that switches reliably from 3.3 V logic: a "high-level trigger" module
+  rated for 3.3 V, or an SSR with a 3–32 V input. A common 5 V **low-level trigger**
+  module powered from 5 V may never release, because a 3.3 V high still leaves about 1.7 V
+  across its input LED.
+- If your module turns on when IN is low, tick *Active low* in Settings → Relay.
+- Wire the contact so that mains reaches the driver only while the relay is energised (the
+  normally-open contact). Then a controller without power also leaves the light off; see
+  the warning under option A.
+- On the XIAO, D7 (GPIO 20) is the suggested pin. It is not driven during reset, so add a
+  10 kΩ pull-down (or pull-up for an active-low module) to keep the relay off while the
+  board boots.
+
 ## Power
 
-Power the ESP32 from a separate 5 V supply (or a small buck converter from the 12 V
-pull-up supply). Do **not** power it from the LED output.
+Power the ESP32 from a separate 5 V supply (or a small buck converter from the pull-up
+supply of option B). Do **not** power it from the LED output. Feeding it from the same
+switched mains as the drivers means a controller power failure also turns the light off.
 
 ## Button
 
-- Hold BOOT for **5 s**: start the Wi-Fi access point (status LED blinks fast).
+- Hold BOOT for **5 s**: start the Wi-Fi access point (a status LED, if the board has one, blinks fast).
 - Hold for **15 s**: factory reset (erase config, schedules, Wi-Fi credentials).

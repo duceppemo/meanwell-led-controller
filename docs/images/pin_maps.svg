@@ -222,8 +222,8 @@
 <text class="chip" x="119.2" y="829.8" text-anchor="middle" fill="#7a5a00">CH3</text>
 <circle cx="215.5" cy="845" r="4" fill="#d4a017" stroke="#9a6700" stroke-width="1"/>
 <text class="pn" x="200.5" y="849" text-anchor="end">IO14</text>
-<rect x="105.9" y="837.5" width="26.6" height="15" rx="7.5" fill="#fff4cc" stroke="#d4a017" stroke-width="1"/>
-<text class="chip" x="119.2" y="848.8" text-anchor="middle" fill="#7a5a00">CH4</text>
+<rect x="56.3" y="837.5" width="76.2" height="15" rx="7.5" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
+<text class="chip" x="94.4" y="848.8" text-anchor="middle" fill="#a40e26">boot pulses</text>
 <circle cx="215.5" cy="864" r="4" fill="#d4a017" stroke="#9a6700" stroke-width="1"/>
 <text class="pn" x="200.5" y="868" text-anchor="end">IO12</text>
 <rect x="68.7" y="856.5" width="63.8" height="15" rx="7.5" fill="#ffebe9" stroke="#cf222e" stroke-width="1"/>
@@ -256,6 +256,8 @@
 <text class="chip" x="375.8" y="658.8" text-anchor="middle" fill="#7a5a00">CH8</text>
 <circle cx="279.5" cy="674" r="4" fill="#d4a017" stroke="#9a6700" stroke-width="1"/>
 <text class="pn" x="294.5" y="678">IO22</text>
+<rect x="362.5" y="666.5" width="26.6" height="15" rx="7.5" fill="#fff4cc" stroke="#d4a017" stroke-width="1"/>
+<text class="chip" x="375.8" y="677.8" text-anchor="middle" fill="#7a5a00">CH4</text>
 <circle cx="279.5" cy="693" r="4" fill="#d4a017" stroke="#9a6700" stroke-width="1"/>
 <text class="pn" x="294.5" y="697">TX·IO1</text>
 <rect x="362.5" y="685.5" width="32.8" height="15" rx="7.5" fill="#eaeef2" stroke="#8c959f" stroke-width="1"/>

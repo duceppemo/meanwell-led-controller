@@ -61,6 +61,7 @@ void setup() {
   Serial.begin(115200);
   delay(100);
   log_i("Mean Well LED controller %s", FW_VERSION);
+  stateLock(); stateUnlock();   // create the state lock before any other task starts
 
   pinMode(PIN_BUTTON, INPUT_PULLUP);
 #if PIN_STATUS_LED >= 0

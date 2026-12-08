@@ -21,11 +21,13 @@ class CloudSim {
 class LightningSim {
  public:
   void start(uint32_t seconds);
-  void stop() { m_end = 0; }
-  bool stormActive(uint32_t nowMs) const { return nowMs < m_end; }
+  void stop() { m_active = false; m_inPulse = false; }
+  // wrap-safe: millis() rolls over after 49.7 days
+  bool stormActive(uint32_t nowMs) const { return m_active && (int32_t)(nowMs - m_end) < 0; }
   bool flashOn(uint32_t nowMs);
-  uint32_t remainingS(uint32_t nowMs) const { return nowMs < m_end ? (m_end - nowMs) / 1000 : 0; }
+  uint32_t remainingS(uint32_t nowMs) const { return stormActive(nowMs) ? (m_end - nowMs) / 1000 : 0; }
  private:
+  bool     m_active = false;
   uint32_t m_end = 0, m_nextGroup = 0, m_pulseEnd = 0, m_gapEnd = 0;
   uint8_t  m_pulsesLeft = 0; bool m_inPulse = false;
 };

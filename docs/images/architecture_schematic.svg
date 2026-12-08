@@ -54,7 +54,7 @@
   <text class="s" x="455" y="152" text-anchor="middle">level = max(level, lunarMax × moon)</text>
   <text class="s" x="455" y="168" text-anchor="middle">level ×= master × acclimation × thermal</text>
   <text class="s" x="455" y="184" text-anchor="middle">lightning flash → 100 %</text>
-  <text class="s" x="455" y="212" text-anchor="middle">slew limiter (max %/s)</text>
+  <text class="s" x="455" y="212" text-anchor="middle">slew limiter (max %/s; not for the knob)</text>
   <text class="s" x="455" y="228" text-anchor="middle">thermal shutdown latch</text>
   <text class="s" x="455" y="256" text-anchor="middle">fallback level while time is unknown</text>
   <text class="s" x="455" y="284" text-anchor="middle">relay on when any channel &gt; 0,</text>
@@ -106,7 +106,7 @@
   <text class="s" x="595" y="504" text-anchor="middle">subsystem from loop()</text>
 
   <text class="lbl" x="680" y="486">Button: hold 5 s = access point,</text>
-  <text class="lbl" x="680" y="501">15 s = factory reset. Status LED blinks the Wi-Fi state.</text>
+  <text class="lbl" x="680" y="501">15 s = factory reset. A status LED, if fitted, blinks the Wi-Fi state.</text>
 
   <!-- ===== arrows: inputs into the engine (straight horizontals) ===== -->
   <path class="link" d="M260,68 L330,68"/>

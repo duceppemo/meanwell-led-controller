@@ -15,7 +15,7 @@ COLS, ROWS = 20, 18
 
 # ---------------------------------------------------------------- nets
 NET_COLOUR = {
-    'GND': '#1f2328', '3V3': '#cf222e', '5V': '#bc4c00', 'PWM': '#d4a017',
+    'GND': '#1f2328', '3V3': '#cf222e', '5V': '#bc4c00', 'VIN': '#bc4c00', 'PWM': '#d4a017',
     'BASE': '#8c959f', 'DIM+': '#8250df', '1W': '#0969da',
     'KA': '#1a7f37', 'KB': '#1a7f37', 'KSW': '#1a7f37',
 }
@@ -29,7 +29,8 @@ TRACES = {
     'KSW':  [[(2, 5), (0, 5)]],
     'GND':  [[(0, 7), (0, 17), (18, 17)], [(8, 2), (9, 2), (9, 17)],
              [(3, 16), (3, 17)], [(18, 12), (18, 17)]],
-    '5V':   [[(8, 1), (10, 1), (10, 15), (11, 15), (11, 16)]],
+    '5V':   [[(8, 1), (10, 1), (10, 13)], [(13, 12), (10, 12)]],
+    'VIN':  [[(11, 16), (13, 16)]],             # J1 + to the anode of D1
     '3V3':  [[(8, 3), (7, 3), (7, 16), (5, 16)], [(7, 9), (8, 9)], [(7, 11), (6, 11)],
              [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)]],
     '1W':   [[(2, 7), (2, 13), (4, 13), (4, 16)]],
@@ -56,7 +57,8 @@ PARTS = {
     'R1': [((11, 10), 'PWM', ''), ((15, 10), 'BASE', '')],
     'Q1': [((16, 12), 'DIM+', 'C'), ((17, 12), 'BASE', 'B'), ((18, 12), 'GND', 'E')],
     'C1': [((9, 13), 'GND', '−'), ((10, 13), '5V', '+')],
-    'J1': [((9, 16), 'GND', 'GND'), ((11, 16), '5V', '+5V')],
+    'J1': [((9, 16), 'GND', 'GND'), ((11, 16), 'VIN', '+5V')],
+    'D1': [((13, 16), 'VIN', 'A'), ((13, 12), '5V', 'K')],   # Schottky, band (cathode) at row 13
     'J2': [((16, 16), 'DIM+', 'DIM+'), ((18, 16), 'GND', 'DIM−')],
 }
 
@@ -288,6 +290,15 @@ def component_side():
     w(f'<text x="{xm - 10.5}" y="{y + 3}" text-anchor="middle" font-size="9" font-weight="700" fill="#24292f">−</text>')
     w(f'<text class="lbl" x="{xm + 18}" y="{y + 4}">C1</text>')
     terminal('J1', 'J1 5 V in')
+    # D1 axial Schottky, standing in column N between rows 13 and 17, band toward the top
+    x, ya = xy('top', 13, 16)
+    _, yk = xy('top', 13, 12)
+    w(f'<path d="M{x},{ya} L{x},{yk}" stroke="#8c959f" stroke-width="2"/>')
+    w(f'<rect x="{x - 7}" y="{(ya + yk) / 2 - 22}" width="14" height="44" rx="5" fill="#24292f"/>')
+    w(f'<rect x="{x - 7}" y="{(ya + yk) / 2 - 22}" width="14" height="7" fill="#d0d7de"/>')
+    for yy in (ya, yk):
+        w(f'<circle cx="{x}" cy="{yy}" r="3.2" fill="#afb8c1" stroke="#57606a"/>')
+    w(f'<text class="lbl" x="{x + 11}" y="{(ya + yk) / 2 + 4}">D1</text>')
     terminal('J2', 'J2 to driver')
 
 
@@ -317,20 +328,20 @@ def solder_side():
     for name, (c, r) in (('J3', (5.5, 14.5)), ('J1', (13, 16)), ('J2', (17, 15.5))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
-    for name, (c, r), dy in (('R1', (13, 10), 4), ('R2', (12, 8.5), 4), ('R3', (4, 11), 4),
+    for name, (c, r), dy in (('R1', (13, 10), 4), ('R2', (12, 8.5), 4), ('R3', (4, 11), 4), ('D1', (14, 14), 4),
                              ('Q1', (17, 13.5), 4), ('C1', (8, 13), 4)):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + dy}" text-anchor="middle" fill="#57606a">{name}</text>')
 
 
-W, H = 960, 940
+W, H = 960, 970
 w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
   f'font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
 w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 20 by 18 hole piece of 2.54 mm perfboard. '
   'Component side: XIAO on female headers at the top left with USB-C at the top edge, knob header J4 on the left edge, '
   'DS18B20 header J3, 5 V input terminal J1 and driver terminal J2 along the bottom edge, R1 1 kOhm, R2 10 kOhm, '
-  'R3 4.7 kOhm, Q1 BC547 and C1 100 uF. Solder side: the same board flipped left to right with every wire coloured by net.</desc>')
+  'R3 4.7 kOhm, Q1 BC547, C1 100 uF and a Schottky diode D1 after J1. Solder side: the same board flipped left to right with every wire coloured by net.</desc>')
 w('''<defs><style>
   .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
   .t{fill:#1f2328}
@@ -359,7 +370,7 @@ w(f'<text class="s" x="{lx}" y="{ly + 18}">Grey joints on the XIAO are unused pi
 
 # parts card
 cy = 542
-w(f'<rect class="box" x="40" y="{cy}" width="430" height="380" rx="8"/>')
+w(f'<rect class="box" x="40" y="{cy}" width="430" height="410" rx="8"/>')
 w(f'<text class="t h" x="56" y="{cy + 24}">Parts</text>')
 rows = [
     ('U1', 'Seeed XIAO ESP32-C3, on 2 × 1×7 female headers'),
@@ -370,6 +381,7 @@ rows = [
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
     ('R3', '4.7 kΩ ¼ W, 1-Wire pull-up'),
     ('C1', '100 µF 10 V electrolytic, 2.5 mm pitch, optional'),
+    ('D1', '1N5819 Schottky, band toward the top edge'),
     ('J1', '2-way screw terminal 5.08 mm, 5 V supply'),
     ('J2', '2-way screw terminal 5.08 mm, to DIM+ / DIM−'),
     ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
@@ -386,18 +398,18 @@ for ref, text in rows:
     y += 21
 
 # build card
-w(f'<rect class="box" x="490" y="{cy}" width="430" height="380" rx="8"/>')
+w(f'<rect class="box" x="490" y="{cy}" width="430" height="410" rx="8"/>')
 w(f'<text class="t h" x="506" y="{cy + 24}">Build and check</text>')
 steps = [
-    ('1', 'Solder the two female headers first. Never solder the XIAO'),
-    ('', 'flat on the board: the PWM and 3.3 V wires run under it.'),
+    ('1', 'Solder the two female headers first and plug the XIAO'),
+    ('', 'in last, so it can come out for flashing or replacement.'),
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
-    ('3', 'Fit W1, R1–R3, Q1, C1 (stripe = −), headers and terminals.'),
+    ('3', 'Fit W1, R1–R3, D1, Q1, C1 (stripe = −), headers, terminals.'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
     ('', 'no short between 5 V, 3.3 V and GND, and none between'),
     ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
-    ('5', 'Power from J1 or from USB-C, never both at once.'),
+    ('5', 'Power from J1 or USB-C; D1 makes both at once safe.'),
     ('6', 'J2: DIM+ to DIM+, DIM− to DIM−. Never the LED output.'),
     ('7', 'Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).'),
     ('', 'The knob and 1-Wire pins already match the xiao-c3 build.'),

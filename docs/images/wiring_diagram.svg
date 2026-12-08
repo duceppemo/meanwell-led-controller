@@ -39,9 +39,9 @@
   <path class="w" d="M230,322 L205,322"/>
   <text class="s" x="300" y="140">CH1 PWM</text><text class="pin" x="360" y="140">GPIO25</text>
   <text class="s" x="300" y="220">CH2 PWM</text><text class="pin" x="360" y="220">GPIO26</text>
-  <text class="s" x="325" y="252" text-anchor="middle">… CH3–CH8 on 27, 14, 32, 33, 13</text>
+  <text class="s" x="325" y="252" text-anchor="middle">… CH3–CH8 on 27, 22, 32, 33, 13, 23</text>
   <text class="s" x="300" y="284">1-Wire</text><text class="pin" x="360" y="284">GPIO4</text>
-  <text class="s" x="300" y="314">relay (opt.)</text><text class="pin" x="360" y="314">GPIO23</text>
+  <text class="s" x="300" y="314">relay (opt.)</text><text class="pin" x="360" y="314">GPIO21</text>
 
   <!-- 3.3 V rail -->
   <path class="w" d="M230,108 L215,108 L215,24 L540,24"/>
@@ -65,7 +65,7 @@
   <path class="w" d="M549,126 L549,146 M549,131 L570,120 M549,141 L570,152"/>
   <path d="M564,149 L570,152 L565,154 Z" fill="#1f2328"/>
   <text class="lbl" x="560" y="170" text-anchor="middle">Q1  BC547</text>
-  <text class="lbl" x="560" y="183" text-anchor="middle">(or 2N7000, no 1 kΩ)</text>
+  <text class="lbl" x="560" y="183" text-anchor="middle">(or 2N7000, R1 = 100 Ω)</text>
   <!-- collector -> DIM+ -->
   <path class="dim" d="M570,120 L640,120 L640,100 L720,100"/>
   <!-- emitter -> DIM- rail -->
@@ -78,7 +78,7 @@
   <path class="opt" d="M680,100 L680,72"/>
   <rect class="comp" x="673" y="42" width="14" height="30" stroke-dasharray="4 3"/>
   <path class="opt" d="M680,42 L680,20 L700,20"/>
-  <text class="lbl" x="704" y="24">+12 V (optional: sharper edges)</text>
+  <text class="lbl" x="704" y="24">+10 V (optional: sharper edges)</text>
   <text class="lbl" x="692" y="62">10 kΩ</text>
 
   <!-- ===== channel 2 (abbreviated) ===== -->
@@ -92,7 +92,7 @@
   <circle class="node" cx="600" cy="232" r="2.5"/>
   <path class="dim" d="M720,288 L600,288"/>
   <circle class="node" cx="600" cy="288" r="2.5"/>
-  <text class="lbl" x="480" y="240" text-anchor="middle">same stage per channel</text>
+  <text class="lbl" x="432" y="244">same stage + 10 kΩ</text><text class="lbl" x="432" y="258">pull-up per channel</text>
 
   <!-- ===== Mean Well driver 1 ===== -->
   <rect class="box" x="720" y="60" width="200" height="120"/>

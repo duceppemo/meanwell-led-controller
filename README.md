@@ -13,8 +13,8 @@ the effects found on reef-aquarium controllers.
 `src/main.cpp` is intentionally small: it mounts the filesystem, loads config and
 profiles, puts every PWM output at 0 %, then polls each subsystem from one loop. The
 accent-colored path is the level computation from schedule to driver; dashed lines are
-configuration paths (web UI, BLE, the BOOT button). HTTP handlers never touch hardware
-directly: they queue actions that the main loop applies. See
+configuration paths (web UI, BLE, the knob). HTTP handlers never touch the outputs
+directly: they change settings under a lock and queue actions that the main loop applies. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component breakdown and the
 per-channel formula.
 
@@ -43,7 +43,7 @@ endpoint under `/api/`. See [docs/WEB_UI.md](docs/WEB_UI.md).
 
 ## Implemented features
 
-- Up to 8 LEDC PWM channels (6 on ESP32-C3), 8–14 bit, 100 Hz – 3 kHz, per-channel
+- Up to 8 LEDC PWM channels (6 on the ESP32-C3 DevKit, 3 on the XIAO), 8–14 bit, 100 Hz – 3 kHz, per-channel
   invert, driver minimum / maximum %, gamma curve, global master, slew-rate limiting,
   unused pins parked at "off"
 - Up to 5 profiles (growth phases) with one 24 h curve per channel of up to 16 points,

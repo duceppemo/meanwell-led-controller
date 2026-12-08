@@ -25,6 +25,9 @@ static CloudSim s_clouds;
 static LightningSim s_lightning;
 static bool     s_relayOn = false;
 static int8_t   s_relayPin = -1;
+static bool     s_relayActiveLow = false;   // of s_relayPin, kept to switch an old pin off
+static bool     s_hadTemp = false;          // a temperature has been read since boot
+static float    s_lastThermal = 1;
 static uint32_t s_relayOffAt = 0;
 
 Mode engineMode() { return s_mode; }
@@ -32,13 +35,16 @@ bool engineRelayOn() { return s_relayOn; }
 
 static void relayWrite(bool on) {
   s_relayOn = on;
-  if (s_relayPin >= 0) digitalWrite(s_relayPin, (on != cfg.relayActiveLow) ? HIGH : LOW);
+  if (s_relayPin >= 0) digitalWrite(s_relayPin, (on != s_relayActiveLow) ? HIGH : LOW);
 }
 
 void engineConfigChanged() {
   s_clouds.setParams(cfg.cloudDepth, cfg.cloudMinGap, cfg.cloudMaxGap);
-  if (cfg.relayPin != s_relayPin) {
+  if (cfg.relayPin != s_relayPin || cfg.relayActiveLow != s_relayActiveLow) {
+    // leave a pin that is no longer the relay pin switched off, not stuck in its last state
+    if (s_relayPin >= 0 && s_relayPin != cfg.relayPin) digitalWrite(s_relayPin, s_relayActiveLow ? HIGH : LOW);
     s_relayPin = cfg.relayPin;
+    s_relayActiveLow = cfg.relayActiveLow;
     if (s_relayPin >= 0) { pinMode(s_relayPin, OUTPUT); relayWrite(s_relayOn); }
   }
 }
@@ -58,7 +64,9 @@ void engineBegin() {
 void engineSetMode(Mode m, uint32_t timeoutS) {
   s_mode = m;
   s_knob = false;
+  timeoutS = min<uint32_t>(timeoutS, 7UL * 86400UL);   // keeps the wrap-safe comparison valid
   s_modeEnd = timeoutS ? millis() + timeoutS * 1000UL : 0;
+  if (timeoutS && s_modeEnd == 0) s_modeEnd = 1;       // 0 means "no timeout"
 }
 
 void engineSetManual(const float* levels, uint8_t n) {
@@ -70,9 +78,16 @@ void engineSetManual(const float* levels, uint8_t n) {
 // The knob moves all enabled channels together and keeps their ratio, so a
 // multi-channel spectrum is dimmed, not re-mixed. Ratios are captured when the knob
 // takes over; if everything was dark, all channels come up equally.
+// It starts from what the light shows right now (the slewed output, with master,
+// acclimation and thermal scaling taken back out), not from where it was heading:
+// otherwise the first click during a slow fade jumps straight to the fade's end.
 void engineKnobTurn(float deltaPct) {
   if (s_mode != MODE_MANUAL || !s_knob) {
-    const float* src = (s_mode == MODE_MANUAL) ? s_manual : s_base;
+    float seen[MAX_CHANNELS];
+    float scale = (cfg.master / 100.0f) * s_accl * (s_mode == MODE_OFF ? 1.0f : s_thermal);
+    for (uint8_t i = 0; i < MAX_CHANNELS; i++)
+      seen[i] = scale > 0.01f ? constrain(s_output[i] / scale, 0.0f, 100.0f) : s_base[i];
+    const float* src = seen;
     float mx = 0;
     for (uint8_t i = 0; i < cfg.numChannels; i++) if (cfg.ch[i].enabled) mx = max(mx, src[i]);
     for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
@@ -99,16 +114,23 @@ void engineStartPreview(uint16_t seconds) {
 void engineTriggerStorm(uint16_t seconds) { s_lightning.start(seconds); }
 void engineStopStorm() { s_lightning.stop(); }
 
+// A missing reading (sensor unplugged, CRC error, external value gone stale) holds the
+// last state: a latched shutdown stays latched and derating stays where it was, so losing
+// the sensor never sends a hot fixture back to full power. Without any reading since
+// boot there is no thermal control at all.
 static float thermalFactor() {
   float t = sensorTemperature();
-  if (isnan(t)) { s_shutdown = false; return 1.0f; }
+  if (isnan(t)) return s_hadTemp ? (s_shutdown ? 0.0f : s_lastThermal) : 1.0f;
+  s_hadTemp = true;
   if (t >= cfg.tempShutdown) s_shutdown = true;
   if (s_shutdown && t < cfg.tempDimStart) s_shutdown = false;
-  if (s_shutdown) return 0.0f;
-  if (t <= cfg.tempDimStart) return 1.0f;
-  if (t >= cfg.tempDimFull || cfg.tempDimFull <= cfg.tempDimStart) return cfg.tempDimFloor / 100.0f;
-  float f = (t - cfg.tempDimStart) / (cfg.tempDimFull - cfg.tempDimStart);
-  return 1.0f - f * (1.0f - cfg.tempDimFloor / 100.0f);
+  float f;
+  if (s_shutdown) f = 0.0f;
+  else if (t <= cfg.tempDimStart) f = 1.0f;
+  else if (t >= cfg.tempDimFull || cfg.tempDimFull <= cfg.tempDimStart) f = cfg.tempDimFloor / 100.0f;
+  else f = 1.0f - (t - cfg.tempDimStart) / (cfg.tempDimFull - cfg.tempDimStart) * (1.0f - cfg.tempDimFloor / 100.0f);
+  if (!s_shutdown) s_lastThermal = f;
+  return f;
 }
 
 static float acclFactor() {
@@ -122,6 +144,7 @@ static float acclFactor() {
 void engineLoop() {
   uint32_t now = millis();
   if (now - s_lastTick < 50) return;
+  StateGuard guard;   // cfg and profiles may be changed by the web task
   float dt = (now - s_lastTick) / 1000.0f;
   s_lastTick = now;
 
@@ -164,7 +187,7 @@ void engineLoop() {
     s_base[i] = lvl;
     lvl *= (cfg.master / 100.0f) * s_accl;
     if (s_mode != MODE_OFF) lvl *= s_thermal;
-    if (s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown) lvl = 100.0f;
+    if (s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown) lvl = 100.0f * s_thermal;   // derating applies to flashes too
     s_target[i] = constrain(lvl, 0.0f, 100.0f);
 
     // slew limit (bypassed for lightning, preview, thermal shutdown and the knob, which
@@ -198,5 +221,6 @@ void engineStatusJson(JsonObject o) {
     j["name"] = cfg.ch[i].name; j["enabled"] = cfg.ch[i].enabled;
     j["target"] = s_target[i]; j["output"] = s_output[i]; j["driver"] = channelDriverPct(i);
     j["manual"] = s_manual[i];
+    j["base"] = s_base[i];   // level before master / acclimation / thermal, e.g. to seed Manual
   }
 }

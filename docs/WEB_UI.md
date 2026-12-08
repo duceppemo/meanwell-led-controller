@@ -2,15 +2,18 @@
 
 ## First start
 
-1. Power up. The status LED blinks fast: the controller is an open access point named
-   **LEDctrl-xxxx**. Join it; the captive portal opens the UI (or browse to
-   `http://192.168.4.1`).
+1. Power up. The controller opens an access point named **LEDctrl-xxxx** (on boards with
+   a status LED, which the XIAO lacks, the LED blinks fast). Join it; the captive portal
+   opens the UI (or browse to `http://192.168.4.1`).
 2. **Settings → Wi-Fi → Scan**, pick your network, enter the password, **Connect**.
    Rejoin your home network and open `http://ledctrl-xxxx.local`, with the same four
    characters as the access point name (or the IP from your router). Each board gets its
    own name, so several controllers can share a network.
-   The AP closes 3 minutes after the station link is up and comes back automatically if
-   the link is lost for more than 20 s, or when you hold the BOOT button for 5 s.
+   The AP closes once it has run for 3 minutes and the home network has been connected for
+   30 s, so it can close soon after you connect. It comes back automatically if the link is
+   lost for more than 20 s, or when you hold the BOOT button for 5 s (or press *Start
+   access point* on the System page); while the home network is up, that AP closes again
+   after 3 minutes.
 3. **Settings → Time**: pick your timezone. NTP syncs automatically; without internet use
    *Set clock from this browser*.
 4. **Settings → Channels**: number of channels, GPIO per channel, **Invert** when using an
@@ -23,6 +26,14 @@
 Hold BOOT for 15 s to factory-reset (erases config, schedules and Wi-Fi credentials).
 Updating the web UI does not erase them: they are stored in NVS, not with the UI files.
 
+**Boards set up with firmware from before 2026-12** keep their saved hostname (`ledctrl`)
+and their saved Invert setting; the new defaults only apply to fresh or factory-reset
+boards. Give each board its own hostname in Settings → Device, otherwise two of them clash
+on `ledctrl.local`.
+
+**Settings that take effect at the next reboot:** hostname (mDNS and OTA name), 1-Wire
+pin and knob pins. The UI labels say so next to each one.
+
 ## Pages
 
 | Tab | What it does |
@@ -30,28 +41,36 @@ Updating the web UI does not erase them: they are stored in NVS, not with the UI
 | **Dashboard** | Live bars per channel (output, target marker, driver %), mode buttons Auto / Manual / Off, manual sliders, timed pause (15 min – 4 h, returns to Auto), master level, Preview day, Storm trigger, current moon / cloud / thermal / acclimation / relay state. |
 | **Schedule** | Profiles (up to 5, e.g. Seedling / Veg / Bloom): rename, add, delete, set active. Interactive 24 h graph of all channels, click to add a point, point table with time and level, smooth (cosine) toggle, sunrise/sunset wizard, copy curve to all channels. |
 | **Effects** | Lunar cycle (max % at full moon, per-channel opt-in), passing clouds (depth, min/max gap), lightning enable, acclimation (start %, days, start now), thermal protection thresholds. |
-| **Settings** | Device name, hostname, AP password, Wi-Fi scan and connect, timezone and NTP, PWM frequency / resolution, slew rate, fallback level, relay pin and delay, 1-Wire pin, knob pins / step / direction / auto-return, channel table (enable, name, GPIO, invert, min, max, gamma, moon, effects). |
-| **System** | Firmware version, uptime, heap, IP / MAC, OTA upload (firmware or filesystem), backup download and restore, reboot, start access point, factory reset. |
+| **Settings** | Device name, hostname, AP password (empty or 8–63 characters), Wi-Fi scan and connect, timezone and NTP, PWM frequency / resolution, max change rate (slew), level while the clock is unknown, relay pin / active low / off delay, 1-Wire pin, knob pins / % per click / steps per click / reverse / auto-return, channel table (enable, name, GPIO, invert, min, max, gamma, moon, effects). Each Save sends only that page; the Wi-Fi network is changed with *Connect*, not with Save. |
+| **System** | Firmware version, uptime, heap, IP / MAC, settings-storage health, OTA upload (firmware or filesystem; the page reloads itself when the board is back), backup download and restore, reboot, start access point, factory reset. |
 
 The UI polls `/api/status` every 2 s (0.7 s during preview) and keeps working from the
-access point and from the LAN at the same time.
+access point and from the LAN at the same time. If the controller stops answering, a red
+banner says the values on screen are the last known state.
 
 ## Security
 
 There is **no authentication**. Anyone on your LAN, or on the access point while it is
-open, can control the lights, download the backup (which contains the Wi-Fi password in
-clear text) and flash firmware. Mitigations:
+open, can control the lights and flash firmware. From the LAN the backup also contains the
+Wi-Fi password in clear text. Mitigations:
 
-- Set an **access point password** (Settings → Device) so the fallback AP is not open.
+- Set an **access point password** (Settings → Device, 8–63 characters) so the fallback AP
+  is not open. A backup downloaded through the AP never contains passwords.
 - Keep the controller on a trusted network; never port-forward it.
-- The API sends no CORS headers, so web pages from other origins cannot call it from your
-  browser.
+- Web pages from other sites cannot drive it from your browser: the API sends no CORS
+  headers, every write needs a JSON body or an `X-Requested-With` header (which a page on
+  another site cannot add without the board's consent), and requests whose `Host` is not
+  the board's IP or hostname are refused, which stops DNS-rebinding tricks.
 - ArduinoOTA (port 3232) is enabled without a password once on Wi-Fi.
+- In the `esp32dev-ble` build anyone in Bluetooth range can set new Wi-Fi credentials.
 
 ## REST API
 
 All endpoints return JSON. `GET` reads; `POST` writes a JSON body and **requires**
-`Content-Type: application/json` (requests without it are not matched and return 404).
+`Content-Type: application/json`. The endpoints without a body (`/api/wifi/ap`,
+`/api/reboot`, `/api/factory`) and the multipart `/api/update` need an
+`X-Requested-With` header instead (any value). Use the board's IP or `ledctrl-xxxx.local`
+as the host: other host names are refused with 403.
 
 Replace `xxxx` with your board's four characters, or use its IP address.
 
@@ -59,27 +78,28 @@ Replace `xxxx` with your board's four characters, or use its IP address.
 curl http://ledctrl-xxxx.local/api/status
 curl -X POST -H "Content-Type: application/json" \
      -d '{"mode":"off","timeoutS":900}' http://ledctrl-xxxx.local/api/mode
+curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 ```
 
 | Endpoint | Body / result |
 |---|---|
-| `GET /api/status` | `fw`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{...}`, `sensors{temp,hum,local}`, `engine{mode,manualSource,modeTimeoutS,profile,thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual}]}`, `master`, `knob` (encoder fitted). `manualSource` is `knob` or `web`. |
+| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{...}`, `sensors{temp,hum,local}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `storageError` (an NVS save failed since boot). `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
-| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten |
+| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use and AP passwords of 1–7 characters are refused (the old value stays). |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
 | `POST /api/profiles` | same shape, replaces all profiles |
 | `POST /api/profiles/active` | `{"index": 1}` |
-| `POST /api/mode` | `{"mode":"auto"}` · `{"mode":"off","timeoutS":900}` · `{"mode":"manual","levels":[50,50,0,0],"timeoutS":0}` |
+| `POST /api/mode` | `{"mode":"auto"}` · `{"mode":"off","timeoutS":900}` · `{"mode":"manual","levels":[50,50,0,0],"timeoutS":0}`; `timeoutS` up to 7 days |
 | `POST /api/master` | `{"master": 80}` |
 | `POST /api/preview` | `{"seconds": 60}` or `{"stop": true}` |
 | `POST /api/storm` | `{"seconds": 60}` or `{"stop": true}` (lightning must be enabled) |
 | `POST /api/acclimation/start` | `{"start": 50, "days": 14}` — enables and restarts acclimation now |
-| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min |
+| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min, and only when no local DS18B20 is found |
 | `POST /api/time` | `{"epoch": 1760000000}` (UTC seconds) |
 | `GET /api/wifi/scan` | `{networks:[{ssid,rssi,secure}]}`; first call starts a scan and may return an empty list |
 | `POST /api/wifi` | `{"ssid": "...", "pass": "..."}` saves and connects |
 | `POST /api/wifi/ap` | start the access point |
-| `GET /api/backup` | config (with secrets) + profiles as one JSON file |
+| `GET /api/backup` | config + profiles as one JSON file; includes passwords from the LAN, never through the access point. Restoring it on another board also copies the hostname: change it afterwards. |
 | `POST /api/restore` | that file, or any subset `{config}` / `{profiles}` |
 | `POST /api/update?type=fw\|fs` | multipart upload of `firmware.bin` or `littlefs.bin`; reboots on success |
 | `POST /api/reboot`, `POST /api/factory` | system |

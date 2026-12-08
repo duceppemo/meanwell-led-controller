@@ -69,6 +69,19 @@ bool configSave();        // NVS: survives web UI (filesystem) updates
 void configErase();       // factory reset of settings and schedules
 const char* deviceId();   // last two bytes of the Wi-Fi MAC as 4 hex digits, e.g. "B288"
 
+// True if `pin` is -1 (unused) or a GPIO this chip can use for that direction. Excludes
+// the SPI flash / PSRAM and USB pins: driving those crashes or disconnects the board.
+bool pinOk(int pin, bool output);
+
+// Settings and schedules are changed by the web server task and read by loop().
+// Hold this lock around either. Recursive, so nested use is fine.
+void stateLock();
+void stateUnlock();
+struct StateGuard { StateGuard() { stateLock(); } ~StateGuard() { stateUnlock(); } };
+
+// True once an NVS write has failed since boot (shown in /api/status).
+bool storageFailed();
+
 // Store a JSON document as an NVS blob / read it back. Shared by Config and Schedule.
 bool nvsPutJson(const char* ns, const char* key, JsonDocument& doc);
 bool nvsGetJson(const char* ns, const char* key, JsonDocument& doc);

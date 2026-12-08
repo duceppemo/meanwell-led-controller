@@ -7,4 +7,5 @@
 // webLoop() from the main loop.
 void webBegin();
 void webLoop();
-void webRequestFactoryReset();   // also used by the button
+void webRequestFactoryReset();
+void webQueueWifiConnect(const char* ssid, const char* pass);   // e.g. from BLE: applied in loop()   // also used by the button

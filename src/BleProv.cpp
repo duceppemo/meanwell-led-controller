@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include "Config.h"
 #include "WifiManager.h"
+#include "WebUi.h"
 
 static NimBLECharacteristic* s_status = nullptr;
 static String s_ssid, s_pass;
@@ -15,7 +16,8 @@ class WriteCb : public NimBLECharacteristicCallbacks {
     const NimBLEUUID& id = c->getUUID();
     if (id == NimBLEUUID((uint16_t)0xFFF1)) s_ssid = v.c_str();
     else if (id == NimBLEUUID((uint16_t)0xFFF2)) s_pass = v.c_str();
-    else if (id == NimBLEUUID((uint16_t)0xFFF3) && s_ssid.length()) wifiConnect(s_ssid.c_str(), s_pass.c_str());
+    // runs on the NimBLE task: hand the request to loop() like the web handlers do
+    else if (id == NimBLEUUID((uint16_t)0xFFF3) && s_ssid.length()) webQueueWifiConnect(s_ssid.c_str(), s_pass.c_str());
   }
 };
 

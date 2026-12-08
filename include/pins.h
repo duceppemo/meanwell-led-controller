@@ -32,7 +32,7 @@
 #else
   #define MAX_CHANNELS   8
   // GPIO 12 is a strapping pin (MTDI) and GPIO 0/2/15 affect boot: not used for outputs.
-  #define DEFAULT_CH_PINS {25, 26, 27, 14, 32, 33, 13, 23}
+  #define DEFAULT_CH_PINS {25, 26, 27, 22, 32, 33, 13, 23}   // not 14: it pulses during boot
   #define PIN_ONEWIRE    4
   #define PIN_STATUS_LED 2
   #define PIN_BUTTON     0     // BOOT button: hold 5 s = start AP, 15 s = factory reset

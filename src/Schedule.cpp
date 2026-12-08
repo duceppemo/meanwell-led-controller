@@ -75,7 +75,7 @@ static void profileToJson(JsonObject j, const Profile& pr) {
     JsonArray pts = chs.add<JsonArray>();
     for (uint8_t i = 0; i < pr.ch[c].n; i++) {
       JsonArray pt = pts.add<JsonArray>();
-      pt.add(pr.ch[c].pts[i].minute); pt.add(pr.ch[c].pts[i].level);
+      pt.add(pr.ch[c].pts[i].minute); pt.add(roundf(pr.ch[c].pts[i].level * 10.0f) / 10.0f);   // short JSON in NVS
     }
   }
 }
@@ -164,6 +164,9 @@ bool profilesSave() {
     profileToJson(doc.to<JsonObject>(), profiles.p[i]);
     ok &= nvsPutJson(NVS_NS, key, doc);
   }
+  // A failed write leaves the old copy of that key in place. Keep the old count and active
+  // index too, so the stored set never points at a profile that was not written.
+  if (!ok) { log_e("schedules not fully saved, NVS may be full"); return false; }
   Preferences p;
   if (!p.begin(NVS_NS, false)) return false;
   for (uint8_t i = profiles.count; i < MAX_PROFILES; i++) {

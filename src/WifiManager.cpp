@@ -29,8 +29,13 @@ static void startServices() {
 void wifiStartAP() {
   if (s_ap) return;
   WiFi.mode(WIFI_AP_STA);
-  if (cfg.apPass[0]) WiFi.softAP(s_apSsid.c_str(), cfg.apPass);
-  else WiFi.softAP(s_apSsid.c_str());
+  bool ok = cfg.apPass[0] ? WiFi.softAP(s_apSsid.c_str(), cfg.apPass) : WiFi.softAP(s_apSsid.c_str());
+  if (!ok && cfg.apPass[0]) {
+    // e.g. a password saved by older firmware that WPA2 rejects: an open AP beats none
+    log_e("AP with password failed, starting it open");
+    ok = WiFi.softAP(s_apSsid.c_str());
+  }
+  if (!ok) { log_e("AP start failed"); return; }
   s_dns.setErrorReplyCode(DNSReplyCode::NoError);
   s_dns.start(53, "*", WiFi.softAPIP());
   s_ap = true; s_apStartedAt = millis();
@@ -78,7 +83,11 @@ void wifiLoop() {
   } else {
     if (s_connectedAt) { s_connectedAt = 0; s_staAttemptAt = millis(); log_w("STA link lost"); }  // grace period before AP
     if (!s_ap && (!cfg.ssid[0] || millis() - s_staAttemptAt > STA_TIMEOUT)) wifiStartAP();
-    if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_RETRY) beginSTA();
+    // retrying scans other channels and drops phones on the AP for a moment: wait while
+    // someone is connected to it (probably configuring the board)
+    if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_RETRY) {
+      if (WiFi.softAPgetStationNum() == 0) beginSTA(); else s_staAttemptAt = millis();
+    }
   }
 }
 

@@ -18,15 +18,19 @@
 ## What this project implements
 
 ### Dimming
-- Up to **8 PWM channels** (6 on ESP32-C3), 8–14 bit resolution, 100 Hz – 3 kHz, per-channel
+- Up to **8 PWM channels** (6 on the ESP32-C3 DevKit, 3 on the XIAO ESP32-C3), 8–14 bit resolution, 100 Hz – 3 kHz, per-channel
   **invert** flag for open-collector drive of DIM+/DIM-.
 - Per-channel **min / max %** so the schedule's 1 % maps to the driver's real minimum
-  (8–10 %) while 0 % is still off; a **max cap** to derate a fixture.
+  (about 8 % on XLG, 6 % on HLG-C) while 0 % is still off; a **max cap** to derate a fixture.
 - Per-channel **gamma** for a perceptual dimming curve.
 - Global **master** level.
 - **Slew limiting** (max %/s): smooth transitions when switching modes, soft start at boot.
 - Optional **relay output** for a true off with older HLG-xxxH-B drivers (which only dim
   to ~10 %) and to cut the drivers' standby draw.
+- Optional **rotary-encoder knob** at the fixture: turn to dim (no slew delay), press to
+  return to Auto.
+- **XIAO ESP32-C3 build** for one small controller per driver, with a perfboard layout in
+  HARDWARE.md.
 
 ### Scheduling
 - **Profiles** ("modes", up to 5) such as Seedling / Veg / Bloom, each with one 24 h curve

@@ -3,6 +3,8 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 #include <esp_mac.h>
+#include <soc/soc_caps.h>
+#include <sdkconfig.h>
 
 Config cfg;
 // Settings and schedules live in NVS, not on LittleFS: LittleFS only holds the web UI,
@@ -20,6 +22,42 @@ const char* deviceId() {
   return id;
 }
 
+static SemaphoreHandle_t s_lock = nullptr;
+void stateLock() {
+  if (!s_lock) s_lock = xSemaphoreCreateRecursiveMutex();   // first call is in setup(), before any task
+  xSemaphoreTakeRecursive(s_lock, portMAX_DELAY);
+}
+void stateUnlock() { xSemaphoreGiveRecursive(s_lock); }
+
+static bool s_storageFailed = false;
+bool storageFailed() { return s_storageFailed; }
+
+bool pinOk(int pin, bool output) {
+  if (pin == -1) return true;
+  if (pin < 0 || pin >= SOC_GPIO_PIN_COUNT) return false;
+  uint64_t mask = output ? (uint64_t)SOC_GPIO_VALID_OUTPUT_GPIO_MASK : (uint64_t)SOC_GPIO_VALID_GPIO_MASK;
+  if (!((1ULL << pin) & mask)) return false;
+#if CONFIG_IDF_TARGET_ESP32
+  if (pin >= 6 && pin <= 11) return false;                 // SPI flash
+#elif CONFIG_IDF_TARGET_ESP32C3
+  if (pin >= 12 && pin <= 17) return false;                // SPI flash
+  if (pin == 18 || pin == 19) return false;                // USB
+#elif CONFIG_IDF_TARGET_ESP32S3
+  if (pin >= 26 && pin <= 37) return false;                // SPI flash, octal PSRAM on R8 modules
+  if (pin == 19 || pin == 20) return false;                // USB
+#endif
+  return true;
+}
+
+// Pin from JSON: keep the current value when the new one is missing or not usable, so a
+// backup from another board type cannot put a flash pin into service and crash the board.
+static int8_t pinFrom(JsonVariantConst v, int8_t cur, bool output, const char* what) {
+  if (!v.is<int>()) return cur;
+  int p = v.as<int>();
+  if (!pinOk(p, output)) { log_w("%s: GPIO %d is not usable on this chip, keeping %d", what, p, cur); return cur; }
+  return (int8_t)p;
+}
+
 bool nvsPutJson(const char* ns, const char* key, JsonDocument& doc) {
   size_t len = measureJson(doc);
   char* buf = (char*)malloc(len + 1);
@@ -29,7 +67,7 @@ bool nvsPutJson(const char* ns, const char* key, JsonDocument& doc) {
   bool ok = p.begin(ns, false) && p.putBytes(key, buf, len) == len;
   p.end();
   free(buf);
-  if (!ok) log_e("NVS write %s/%s (%u bytes) failed", ns, key, (unsigned)len);
+  if (!ok) { log_e("NVS write %s/%s (%u bytes) failed", ns, key, (unsigned)len); s_storageFailed = true; }
   return ok;
 }
 
@@ -141,7 +179,12 @@ void configFromJson(JsonObjectConst o) {
   JsonObjectConst w = o["wifi"];
   setStr(cfg.ssid, sizeof(cfg.ssid), w["ssid"]);
   if (w["pass"].is<const char*>() && strcmp(w["pass"], "********") != 0) setStr(cfg.pass, sizeof(cfg.pass), w["pass"]);
-  if (w["apPass"].is<const char*>() && strcmp(w["apPass"], "********") != 0) setStr(cfg.apPass, sizeof(cfg.apPass), w["apPass"]);
+  if (w["apPass"].is<const char*>() && strcmp(w["apPass"], "********") != 0) {
+    size_t n = strlen(w["apPass"].as<const char*>());
+    // WPA2 needs 8-63 characters; a shorter one would stop the access point from starting
+    if (n == 0 || (n >= 8 && n <= 63)) setStr(cfg.apPass, sizeof(cfg.apPass), w["apPass"]);
+    else log_w("AP password must be empty or 8-63 characters, kept the old one");
+  }
   JsonObjectConst t = o["time"];
   setStr(cfg.tz, sizeof(cfg.tz), t["tz"]);
   setStr(cfg.ntp, sizeof(cfg.ntp), t["ntp"]);
@@ -155,7 +198,7 @@ void configFromJson(JsonObjectConst o) {
     if (i >= MAX_CHANNELS) break;
     ChannelCfg& c = cfg.ch[i];
     setStr(c.name, sizeof(c.name), j["name"]);
-    c.pin = j["pin"] | c.pin;
+    c.pin = pinFrom(j["pin"], c.pin, true, "channel pin");
     c.enabled = j["enabled"] | c.enabled;
     c.invert = j["invert"] | c.invert;
     c.minPct = constrain((float)(j["min"] | c.minPct), 0.0f, 100.0f);
@@ -182,19 +225,22 @@ void configFromJson(JsonObjectConst o) {
   cfg.acclDays = constrain((int)(a["days"] | (int)cfg.acclDays), 1, 365);
   cfg.acclStartEpoch = a["startEpoch"] | cfg.acclStartEpoch;
   JsonObjectConst pr = o["protection"];
-  cfg.tempDimStart = pr["dimStart"] | cfg.tempDimStart;
-  cfg.tempDimFull = pr["dimFull"] | cfg.tempDimFull;
+  cfg.tempDimStart = constrain((float)(pr["dimStart"] | cfg.tempDimStart), 0.0f, 150.0f);
+  cfg.tempDimFull = constrain((float)(pr["dimFull"] | cfg.tempDimFull), 0.0f, 150.0f);
   cfg.tempDimFloor = constrain((float)(pr["dimFloor"] | cfg.tempDimFloor), 0.0f, 100.0f);
-  cfg.tempShutdown = pr["shutdown"] | cfg.tempShutdown;
-  cfg.oneWirePin = o["sensors"]["oneWirePin"] | cfg.oneWirePin;
+  cfg.tempShutdown = constrain((float)(pr["shutdown"] | cfg.tempShutdown), 0.0f, 150.0f);
+  // keep start < full <= shutdown, otherwise the latch would set and clear in one step
+  if (cfg.tempDimFull <= cfg.tempDimStart) cfg.tempDimFull = cfg.tempDimStart + 1.0f;
+  if (cfg.tempShutdown < cfg.tempDimFull) cfg.tempShutdown = cfg.tempDimFull;
+  cfg.oneWirePin = pinFrom(o["sensors"]["oneWirePin"], cfg.oneWirePin, true, "1-Wire pin");
   JsonObjectConst r = o["relay"];
-  cfg.relayPin = r["pin"] | cfg.relayPin;
+  cfg.relayPin = pinFrom(r["pin"], cfg.relayPin, true, "relay pin");
   cfg.relayActiveLow = r["activeLow"] | cfg.relayActiveLow;
   cfg.relayOffDelayS = constrain((int)(r["offDelay"] | (int)cfg.relayOffDelayS), 0, 3600);
   JsonObjectConst k = o["knob"];
-  cfg.knobA = constrain((int)(k["a"] | (int)cfg.knobA), -1, 48);
-  cfg.knobB = constrain((int)(k["b"] | (int)cfg.knobB), -1, 48);
-  cfg.knobBtn = constrain((int)(k["btn"] | (int)cfg.knobBtn), -1, 48);
+  cfg.knobA = pinFrom(k["a"], cfg.knobA, false, "knob A");
+  cfg.knobB = pinFrom(k["b"], cfg.knobB, false, "knob B");
+  cfg.knobBtn = pinFrom(k["btn"], cfg.knobBtn, false, "knob button");
   cfg.knobStepPct = constrain((float)(k["step"] | cfg.knobStepPct), 0.5f, 25.0f);
   int div = k["div"] | (int)cfg.knobDivider;
   cfg.knobDivider = (div == 1 || div == 2) ? div : 4;
