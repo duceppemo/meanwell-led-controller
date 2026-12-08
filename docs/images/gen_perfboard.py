@@ -27,10 +27,11 @@ TRACES = {
     'KA':   [[(2, 3), (0, 3)]],
     'KB':   [[(2, 4), (0, 4)]],
     'KSW':  [[(2, 5), (0, 5)]],
-    'GND':  [[(0, 6), (0, 17), (18, 17)], [(8, 2), (9, 2), (9, 17)],
+    'GND':  [[(0, 7), (0, 17), (18, 17)], [(8, 2), (9, 2), (9, 17)],
              [(3, 16), (3, 17)], [(18, 12), (18, 17)]],
     '5V':   [[(8, 1), (10, 1), (10, 15), (11, 15), (11, 16)]],
-    '3V3':  [[(8, 3), (7, 3), (7, 16), (5, 16)], [(7, 9), (8, 9)], [(7, 11), (6, 11)]],
+    '3V3':  [[(8, 3), (7, 3), (7, 16), (5, 16)], [(7, 9), (8, 9)], [(7, 11), (6, 11)],
+             [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)]],
     '1W':   [[(2, 7), (2, 13), (4, 13), (4, 16)]],
     'PWM':  [[(2, 2), (3, 2), (3, 0), (11, 0), (11, 10)]],
     'BASE': [[(12, 9), (17, 9), (17, 12)], [(15, 10), (17, 10)]],
@@ -45,7 +46,10 @@ XR_NET = {'5V': '5V', 'GND': 'GND', '3V3': '3V3'}
 PARTS = {
     'U1': [((2, i + 1), XL_NET.get(n), n) for i, n in enumerate(XL)]
         + [((8, i + 1), XR_NET.get(n), n) for i, n in enumerate(XR)],
-    'J4': [((0, 3), 'KA', 'CLK'), ((0, 4), 'KB', 'DT'), ((0, 5), 'KSW', 'SW'), ((0, 6), 'GND', 'GND')],
+    'J4': [((0, 3), 'KA', 'CLK'), ((0, 4), 'KB', 'DT'), ((0, 5), 'KSW', 'SW'), ((0, 6), '3V3', '+'),
+           ((0, 7), 'GND', 'GND')],
+    # insulated wire on the component side, over the 1-Wire wire underneath
+    'W1': [((1, 9), '3V3', ''), ((6, 9), '3V3', '')],
     'J3': [((3, 16), 'GND', 'GND'), ((4, 16), '1W', 'DQ'), ((5, 16), '3V3', 'VDD')],
     'R3': [((2, 11), '1W', ''), ((6, 11), '3V3', '')],
     'R2': [((8, 9), '3V3', ''), ((12, 9), 'BASE', '')],
@@ -87,6 +91,8 @@ def check():
                 assert owner.setdefault(h, net) == net, f'short: {net} and {owner[h]} share hole {h}'
             for a, b in zip(hs, hs[1:]):
                 parent[find(a)] = find(b)
+    (a, _, _), (b, _, _) = PARTS['W1']           # the top-side wire joins its two holes
+    parent[find(a)] = find(b)
 
     used = {}
     for part, pins in PARTS.items():
@@ -251,6 +257,14 @@ def component_side():
     for h, _, label in PARTS['J3']:
         x, y = xy('top', *h)
         w(f'<text class="tiny" x="{x}" y="{y1 + 10}" text-anchor="middle">{label}</text>')
+    # W1: insulated wire on top, arching over the 1-Wire wire below
+    xa, y = xy('top', 1, 9)
+    xb, _ = xy('top', 6, 9)
+    w(f'<path d="M{xa},{y} C{xa + 10},{y + 16} {xb - 10},{y + 16} {xb},{y}" fill="none" stroke="#cf222e" '
+      f'stroke-width="4" stroke-linecap="round"/>')
+    for x in (xa, xb):
+        w(f'<circle cx="{x}" cy="{y}" r="3.2" fill="#afb8c1" stroke="#57606a"/>')
+    w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y + 22}" text-anchor="middle">W1</text>')
     resistor('R1', '1 kΩ')
     resistor('R2', '10 kΩ')
     resistor('R3', '4.7 kΩ')
@@ -309,7 +323,7 @@ def solder_side():
         w(f'<text class="lbl" x="{x}" y="{y + dy}" text-anchor="middle" fill="#57606a">{name}</text>')
 
 
-W, H = 960, 918
+W, H = 960, 940
 w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
   f'font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
@@ -345,7 +359,7 @@ w(f'<text class="s" x="{lx}" y="{ly + 18}">Grey joints on the XIAO are unused pi
 
 # parts card
 cy = 542
-w(f'<rect class="box" x="40" y="{cy}" width="430" height="356" rx="8"/>')
+w(f'<rect class="box" x="40" y="{cy}" width="430" height="380" rx="8"/>')
 w(f'<text class="t h" x="56" y="{cy + 24}">Parts</text>')
 rows = [
     ('U1', 'Seeed XIAO ESP32-C3, on 2 × 1×7 female headers'),
@@ -359,7 +373,8 @@ rows = [
     ('J1', '2-way screw terminal 5.08 mm, 5 V supply'),
     ('J2', '2-way screw terminal 5.08 mm, to DIM+ / DIM−'),
     ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
-    ('J4', '1×4 right-angle header, knob (CLK · DT · SW · GND)'),
+    ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
+    ('W1', 'insulated wire on top, 3.3 V to J4 +'),
     ('', 'Perfboard 2.54 mm, 20 × 18 holes (51 × 46 mm),'),
     ('', 'tinned copper wire 0.5 mm for the wires'),
 ]
@@ -371,14 +386,14 @@ for ref, text in rows:
     y += 21
 
 # build card
-w(f'<rect class="box" x="490" y="{cy}" width="430" height="356" rx="8"/>')
+w(f'<rect class="box" x="490" y="{cy}" width="430" height="380" rx="8"/>')
 w(f'<text class="t h" x="506" y="{cy + 24}">Build and check</text>')
 steps = [
     ('1', 'Solder the two female headers first. Never solder the XIAO'),
     ('', 'flat on the board: the PWM and 3.3 V wires run under it.'),
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
-    ('3', 'Fit R1–R3, Q1, C1 (stripe = −), the headers and terminals.'),
+    ('3', 'Fit W1, R1–R3, Q1, C1 (stripe = −), headers and terminals.'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
     ('', 'no short between 5 V, 3.3 V and GND, and none between'),
     ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
@@ -386,7 +401,7 @@ steps = [
     ('6', 'J2: DIM+ to DIM+, DIM− to DIM−. Never the LED output.'),
     ('7', 'Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).'),
     ('', 'The knob and 1-Wire pins already match the xiao-c3 build.'),
-    ('', 'A KY-040 module’s + pin can stay unconnected.'),
+    ('', 'J4 + feeds a KY-040 module; a bare encoder leaves it free.'),
     ('', 'Relay: D7 is free; wire a module to it by hand if needed.'),
 ]
 y = cy + 48

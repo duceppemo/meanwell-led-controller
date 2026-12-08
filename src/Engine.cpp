@@ -167,9 +167,10 @@ void engineLoop() {
     if (s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown) lvl = 100.0f;
     s_target[i] = constrain(lvl, 0.0f, 100.0f);
 
-    // slew limit (bypassed for lightning, preview and thermal shutdown)
+    // slew limit (bypassed for lightning, preview, thermal shutdown and the knob, which
+    // must answer each click at once to feel connected to the light)
     float step = cfg.slewPctPerSec * dt;
-    bool instant = s_flash || s_mode == MODE_PREVIEW || s_shutdown;
+    bool instant = s_flash || s_mode == MODE_PREVIEW || s_shutdown || (s_mode == MODE_MANUAL && s_knob);
     if (instant || fabsf(s_target[i] - s_output[i]) <= step) s_output[i] = s_target[i];
     else s_output[i] += (s_target[i] > s_output[i]) ? step : -step;
     channelWrite(i, s_output[i]);

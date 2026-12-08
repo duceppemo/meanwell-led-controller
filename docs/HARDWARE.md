@@ -118,7 +118,7 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on 20 by 18 holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3, 5 V terminal J1 and driver terminal J2 along the bottom edge, with R1, R2, R3, Q1 and C1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on 20 by 18 holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3, 5 V terminal J1 and driver terminal J2 along the bottom edge, with R1, R2, R3, Q1, C1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a 20 × 18 hole piece of 2.54 mm perfboard. It carries
 the open-collector stage from option A, the DS18B20 pull-up, a knob header and a 5 V input.
@@ -132,8 +132,8 @@ name when you flip the board.
 - For a 2N7000 instead of the BC547, use the same holes with the flat face turned toward
   the top edge, and change R1 to 100 Ω.
 - Power the board from J1 or from USB-C, never both at once.
-- The knob header J4 has no + pin. A KY-040 module works with its + pin unconnected,
-  because the firmware enables the internal pull-ups.
+- The knob header J4 has a + pin at 3.3 V for a KY-040 module, fed through the insulated
+  wire W1 on the component side. A bare encoder leaves it free.
 - There is no relay header. D7 is free if you want to wire a relay module by hand.
 
 The layout comes from `docs/images/gen_perfboard.py`, which also checks the wiring against
@@ -163,11 +163,12 @@ A rotary encoder with a push switch dims the light at the fixture without the we
 ![Rotary encoder wiring: encoder A to D2 (GPIO4), B to D3 (GPIO5), common C to GND, push switch between D4 (GPIO6) and GND, internal pull-ups; EC11 pinout from below, KY-040 header labels, and the knob behaviour](images/knob.svg)
 
 - **Turn:** switches to Manual, starting from the level the light is at right now, and
-  steps it by 2 % per click. Fast spins move up to 4 times further per click. On boards
+  steps it by 2 % per click, with no slew delay. Fast spins in one direction move up to 4
+  times further per click. On boards
   with several channels they all move together and keep their ratio.
 - **Press:** back to Auto, so the schedule takes over again.
-- The web UI shows **MANUAL · KNOB** while the knob is in control. Thermal protection,
-  slew limiting and the relay keep working.
+- The web UI shows **MANUAL · KNOB** while the knob is in control. Thermal protection
+  and the relay keep working.
 - Optional: Settings → Knob can return to Auto by itself after a number of minutes.
 
 | Encoder pin | XIAO pad | GPIO |
@@ -178,9 +179,19 @@ A rotary encoder with a push switch dims the light at the fixture without the we
 | push switch, one side | D4 | 6 |
 | push switch, other side | GND | |
 
-The firmware enables the internal pull-ups, so a bare encoder needs no resistors. A
-KY-040 module also has a + pin: connect it to 3V3, never 5 V. If the light dims when you
-turn clockwise, tick Reverse direction in Settings → Knob, or swap A and B.
+The firmware enables the internal pull-ups, so a bare encoder needs no resistors.
+
+A **KY-040 module's + pin must go to 3V3**, never 5 V and never left open. The module has
+10 kΩ pull-ups from CLK and DT to +. With + open, those two resistors join CLK and DT
+together, so one contact closing drags the other signal low. The knob then skips, flickers
+and steps the wrong way.
+
+If the light dims when you turn clockwise, tick Reverse direction in Settings → Knob, or
+swap A and B.
+
+The firmware samples the encoder every 0.5 ms and accepts a level only after two equal
+readings, so contact bounce is ignored. A click counts only when the encoder reaches its
+rest position, which means a wobble around one detent never moves the light.
 
 Suitable parts: Alps EC11 series or Bourns PEC11R series, **with switch** (5 pins), about
 20 to 24 clicks per turn. Half-step encoders that produce two steps per click need

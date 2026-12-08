@@ -108,7 +108,7 @@
   <text class="pin" x="380" y="528">SW  → D4</text>
   <text class="pin" x="460" y="500">+   → 3V3</text>
   <text class="pin" x="460" y="514">GND → GND</text>
-  <text class="note" x="460" y="528">never 5 V</text>
+  <text class="note" x="460" y="528">not 5 V, not open</text>
 
   <!-- ================= behaviour ================= -->
   <rect class="box" x="600" y="334" width="320" height="210" rx="8"/>
@@ -117,8 +117,8 @@
   <text class="s" x="616" y="392">     2 % per click, up to 4× on fast spins</text>
   <text class="s" x="616" y="406">     several channels keep their ratio</text>
   <text class="t" x="616" y="428" font-size="12"><tspan font-weight="600">Press</tspan>  back to Auto (the schedule)</text>
-  <text class="s" x="616" y="450">Web UI shows MANUAL · KNOB. Thermal</text>
-  <text class="s" x="616" y="464">protection, slew limit and relay still apply.</text>
+  <text class="s" x="616" y="450">Web UI shows MANUAL · KNOB. No slew delay;</text>
+  <text class="s" x="616" y="464">thermal protection and relay still apply.</text>
   <text class="t h" x="616" y="490" font-size="13">In Settings → Knob</text>
   <text class="s" x="616" y="508">pins, % per click, steps per click (2 for</text>
   <text class="s" x="616" y="522">half-step parts), reverse direction, and an</text>
