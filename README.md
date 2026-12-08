@@ -8,7 +8,7 @@ the effects found on reef-aquarium controllers.
 
 ## Current architecture
 
-![Firmware architecture: Schedule, Effects, Sensors and TimeKeeper feed the Engine, which computes one target level per channel and slews the Channels (LEDC PWM) that drive the Mean Well DIM+/DIM- inputs and an optional relay; WebUi, WifiManager and BleProv drive dashed configuration paths into Config, Schedule and Engine; Config and Schedule persist to LittleFS](docs/images/architecture_schematic.svg)
+![Firmware architecture: Schedule, Effects, Sensors and TimeKeeper feed the Engine, which computes one target level per channel and slews the Channels (LEDC PWM) that drive the Mean Well DIM+/DIM- inputs and an optional relay; WebUi, WifiManager and BleProv drive dashed configuration paths into Config, Schedule and Engine; Config and Schedule persist to NVS](docs/images/architecture_schematic.svg)
 
 `src/main.cpp` is intentionally small: it mounts the filesystem, loads config and
 profiles, puts every PWM output at 0 %, then polls each subsystem from one loop. The
@@ -61,7 +61,7 @@ endpoint under `/api/`. See [docs/WEB_UI.md](docs/WEB_UI.md).
 - Clock persisted to NVS every 5 min so a power cut without NTP resumes the schedule at
   approximately the right time; configurable fallback level when time was never known
 - AP-first Wi-Fi onboarding with captive portal, automatic fallback to AP when the home
-  network is lost, mDNS (`ledctrl.local`), optional BLE provisioning build
+  network is lost, mDNS (`ledctrl-xxxx.local`, unique per board), optional BLE provisioning build
 - REST API for everything (Home Assistant RESTful integration, Node-RED, curl), browser
   OTA for firmware and UI, ArduinoOTA, one-file backup and restore
 - Builds for the Seeed XIAO ESP32-C3 (one board per driver), classic ESP32, ESP32-C3

@@ -1,12 +1,13 @@
 #pragma once
 // Default pin map per target. Channel pins are only defaults: they are
-// editable from the web UI (Settings > Channels) and stored in config.json.
+// editable from the web UI (Settings > Channels) and stored in NVS.
 #if defined(BOARD_XIAO_C3)
   // Seeed Studio XIAO ESP32-C3, one board per driver. D0 (GPIO 2) and D8/D9 (GPIO 8/9)
   // are strapping pins: not used for outputs. GPIO 0/1 are not broken out on the XIAO.
   #define MAX_CHANNELS   3
   #define DEFAULT_CH_PINS {3, 7, 10}            // D1, D5, D10
   #define DEFAULT_NUM_CHANNELS 1                // one driver per board; raise in Settings if needed
+  #define DEFAULT_INVERT true                   // every level-shift stage in HARDWARE.md inverts
   #define DEFAULT_KNOB_A   4   // D2  rotary encoder A
   #define DEFAULT_KNOB_B   5   // D3  rotary encoder B
   #define DEFAULT_KNOB_BTN 6   // D4  encoder push switch
@@ -42,6 +43,9 @@
 #endif
 // Rotary encoder knob: off by default except on the XIAO, so it cannot collide with
 // channel pins on the bigger boards. Set the pins in Settings -> Knob.
+#ifndef DEFAULT_INVERT
+  #define DEFAULT_INVERT false                  // tick Invert in Settings for an inverting stage
+#endif
 #ifndef DEFAULT_KNOB_A
   #define DEFAULT_KNOB_A   -1
   #define DEFAULT_KNOB_B   -1

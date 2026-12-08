@@ -64,7 +64,13 @@ struct Config {
 extern Config cfg;
 
 void configDefaults();
-bool configLoad();
-bool configSave();
+bool configLoad();        // NVS, or a config.json left on LittleFS by older firmware
+bool configSave();        // NVS: survives web UI (filesystem) updates
+void configErase();       // factory reset of settings and schedules
+const char* deviceId();   // last two bytes of the Wi-Fi MAC as 4 hex digits, e.g. "B288"
+
+// Store a JSON document as an NVS blob / read it back. Shared by Config and Schedule.
+bool nvsPutJson(const char* ns, const char* key, JsonDocument& doc);
+bool nvsGetJson(const char* ns, const char* key, JsonDocument& doc);
 void configToJson(JsonObject o, bool includeSecrets);
 void configFromJson(JsonObjectConst o);

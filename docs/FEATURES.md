@@ -59,8 +59,10 @@
 
 ### Connectivity
 - Wi-Fi **AP-first** setup with captive portal ("LEDctrl-xxxx"), then station mode; AP
-  comes back automatically if the home network is lost; **mDNS** (`ledctrl.local`).
-- **Web UI** (single page, mobile friendly) served from LittleFS.
+  comes back automatically if the home network is lost; **mDNS** (`ledctrl-xxxx.local`,
+  unique per board).
+- **Web UI** (single page, mobile friendly) served from LittleFS. Settings and schedules
+  are stored separately in NVS, so a UI update never erases them.
 - **REST API** (JSON) for everything the UI does → Home Assistant RESTful integration, Node-RED, curl.
 - **OTA** firmware and filesystem update from the browser; backup / restore of all settings and schedules as one JSON file.
 - Optional **BLE provisioning** build (`esp32dev-ble`): write SSID / password to GATT

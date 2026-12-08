@@ -27,11 +27,11 @@
   <!-- ===== left column: inputs ===== -->
   <rect class="box" x="60" y="40" width="200" height="56"/>
   <text class="t h" x="160" y="62" text-anchor="middle">Config</text>
-  <text class="s" x="160" y="80" text-anchor="middle">settings · JSON on LittleFS</text>
+  <text class="s" x="160" y="80" text-anchor="middle">settings · JSON in NVS</text>
 
   <rect class="box acc" x="60" y="110" width="200" height="56"/>
   <text class="t h" x="160" y="132" text-anchor="middle">Schedule</text>
-  <text class="s" x="160" y="150" text-anchor="middle">profiles · 24 h curves · JSON on LittleFS</text>
+  <text class="s" x="160" y="150" text-anchor="middle">profiles · 24 h curves · JSON in NVS</text>
 
   <rect class="box acc" x="60" y="180" width="200" height="56"/>
   <text class="t h" x="160" y="202" text-anchor="middle">Effects</text>

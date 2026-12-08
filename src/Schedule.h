@@ -17,6 +17,7 @@ extern Profiles profiles;
 void  profilesDefaults();
 bool  profilesLoad();
 bool  profilesSave();
+void  profilesErase();
 void  profilesToJson(JsonObject o);
 void  profilesFromJson(JsonObjectConst o);
 float scheduleLevelAt(const ChannelSchedule& s, float minuteOfDay, bool smooth);

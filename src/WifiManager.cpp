@@ -55,9 +55,7 @@ static void beginSTA() {
 }
 
 void wifiBegin() {
-  uint8_t mac[6]; WiFi.macAddress(mac);
-  char b[20]; snprintf(b, sizeof(b), "LEDctrl-%02X%02X", mac[4], mac[5]);
-  s_apSsid = b;
+  s_apSsid = String("LEDctrl-") + deviceId();
   WiFi.persistent(false);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);

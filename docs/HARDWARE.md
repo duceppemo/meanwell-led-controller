@@ -47,7 +47,7 @@ so it is not a drop-in swap.
 The driver's own ~100 µA current source pulls DIM+ to ~10 V when the transistor is off and
 the transistor shorts it to 0 V when on. The driver sees a 10 V PWM signal **inverted**
 relative to the GPIO: GPIO high = 0 %. Tick **Invert** for the channel in
-Settings → Channels so the firmware compensates.
+Settings → Channels so the firmware compensates. The `xiao-c3` build ticks it by default.
 
 Because the pull-up is only 100 µA, the rising edge is slow (RC of the driver's input).
 Keep the PWM frequency at **≤ 1 kHz** with this circuit. If several drivers share one

@@ -31,6 +31,8 @@ pio device monitor                   # 115200 baud, exception decoder enabled
 
 Both `upload` and `uploadfs` are needed on a fresh board: the firmware serves the UI from
 the LittleFS partition. Without it the root URL shows a hint page and the API still works.
+Settings, schedules and Wi-Fi credentials are kept in NVS, so `uploadfs` never erases
+them.
 
 ### Windows note
 
@@ -44,7 +46,7 @@ PlatformIO toolbar for that target. The Xtensa targets build from any shell.
   *Firmware* or `.pio/build/<env>/littlefs.bin` as *Web UI filesystem*. The device reboots
   when the upload completes.
 - **PlatformIO (ArduinoOTA, port 3232):**
-  `pio run -t upload --upload-port ledctrl.local` (or the IP). Only available once the
+  `pio run -t upload --upload-port ledctrl-xxxx.local` (or the IP). Only available once the
   controller is on your Wi-Fi.
 
 Both OTA paths are unauthenticated; see the Security section of

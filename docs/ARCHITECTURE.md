@@ -13,9 +13,14 @@
 - **Outputs fail safe.** Channels are attached and set to 0 % before networking starts,
   disabled or unused channel pins are parked at their "off" level, thermal shutdown
   latches until the temperature drops below the dimming threshold.
-- **Everything is JSON.** Config and profiles are serialised with ArduinoJson to
-  `/config.json` and `/profiles.json` on LittleFS; the same functions back the REST API and
-  the backup / restore file, so there is exactly one schema.
+- **Everything is JSON.** Config and profiles are serialised with ArduinoJson and stored
+  in NVS (namespace `cfg`, key `json`; namespace `prof`, one key per profile). The same
+  functions back the REST API and the backup / restore file, so there is exactly one
+  schema.
+- **LittleFS only holds the web UI.** Settings never live there, so uploading a new UI
+  image, over USB or from the browser, cannot erase them. Firmware from before 2026-12 kept
+  `/config.json` and `/profiles.json` on LittleFS; the first boot of newer firmware moves
+  them into NVS and deletes the files.
 - **No dynamic allocation in the control path.** All structs are fixed size
   (`MAX_CHANNELS`, `MAX_PROFILES`, `MAX_POINTS` in `include/pins.h`).
 
@@ -23,7 +28,7 @@
 
 `setup()` in [src/main.cpp](../src/main.cpp):
 
-1. Mount LittleFS, load config and profiles (defaults if missing or corrupt).
+1. Mount LittleFS, load config and profiles from NVS (defaults if missing or corrupt).
 2. `channelsBegin()` attaches PWM at 0 %, `engineBegin()` resets state.
 3. `timeBegin()` restores the last persisted epoch from NVS (flagged approximate) and
    starts SNTP with the configured POSIX TZ.
@@ -52,14 +57,14 @@ relay = any output > 0 (off after delay)
 
 | Component | Files | Responsibility |
 |---|---|---|
-| Config | `src/Config.*` | `Config` struct, defaults, JSON in/out, `/config.json`. Passwords are masked in the API unless `includeSecrets`. |
+| Config | `src/Config.*` | `Config` struct, defaults, JSON in/out, NVS storage and the one-time move from LittleFS, `deviceId()` (last 4 hex digits of the MAC, used for the default AP name and hostname). Passwords are masked in the API unless `includeSecrets`. |
 | Schedule | `src/Schedule.*` | `Profiles` (up to 5), per-channel sorted `(minute, level)` points, `scheduleLevelAt()` with linear or cosine interpolation and midnight wrap. |
 | Effects | `src/Effects.*` | Moon phase from a known new-moon epoch; `CloudSim` random smooth dips; `LightningSim` random pulse groups. Pure functions / small state machines, no hardware. |
 | Engine | `src/Engine.*` | Mode state machine (auto, manual, off, preview, timed return to auto), combines all inputs, slew limiter, thermal latch, relay, status JSON. |
 | Channels | `src/Channels.*` | LEDC attach/detach, logical % → driver % mapping, inversion, parking of unused pins. |
 | TimeKeeper | `src/TimeKeeper.*` | SNTP with TZ, epoch persisted to NVS every 5 min, manual set from browser, synced / approximate / unknown flags. |
 | Sensors | `src/Sensors.*` | Non-blocking DS18B20 polling; externally posted temperature and humidity with a 10 min staleness window. |
-| WifiManager | `src/WifiManager.*` | Station with 20 s timeout → AP `LEDctrl-xxxx` with captive DNS; retries station every 2 min; closes AP 3 min after station is up; mDNS and ArduinoOTA once connected. |
+| WifiManager | `src/WifiManager.*` | Station with 20 s timeout → AP `LEDctrl-xxxx` (`xxxx` = `deviceId()`) with captive DNS; retries station every 2 min; closes AP 3 min after station is up; mDNS and ArduinoOTA once connected. |
 | WebUi | `src/WebUi.*` | ESPAsyncWebServer: static files from `/www`, JSON API, captive-portal probes, OTA upload, deferred action queue. |
 | Knob | `src/Knob.*` | Optional rotary encoder: sampled every 0.5 ms by an `esp_timer`, debounced, one click counted per rest position reached, direction-aware acceleration, debounced push switch. Knob changes bypass the slew limit. Calls `engineKnobTurn()` / `engineKnobPress()`. |
 | BleProv | `src/BleProv.*` | NimBLE service 0xFFF0: write SSID / password / connect, notify Wi-Fi status. Compiled only in `esp32dev-ble`. |
@@ -67,8 +72,9 @@ relay = any output > 0 (off after delay)
 
 ## Memory and flash
 
-Partition table `min_spiffs.csv`: two 1.9 MB OTA app slots and a ~190 KB LittleFS. The
-UI is ~40 KB uncompressed. Static RAM use is about 60 KB on esp32dev; profiles are the
+Partition table `min_spiffs.csv`: two 1.9 MB OTA app slots, a 128 KB LittleFS for the web
+UI and a 20 KB NVS for settings, schedules and the clock. The UI is ~40 KB uncompressed;
+settings take about 1–2 KB of NVS and each profile 0.5–1.7 KB depending on channels. Static RAM use is about 60 KB on esp32dev; profiles are the
 largest static block (~5.4 KB).
 
 ## Extending

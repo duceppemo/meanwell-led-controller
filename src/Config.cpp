@@ -1,8 +1,56 @@
 #include "Config.h"
+#include "Schedule.h"
 #include <LittleFS.h>
+#include <Preferences.h>
+#include <esp_mac.h>
 
 Config cfg;
-static const char* CFG_PATH = "/config.json";
+// Settings and schedules live in NVS, not on LittleFS: LittleFS only holds the web UI,
+// so uploading a new UI image can never erase them.
+static const char* NVS_NS = "cfg";
+static const char* LEGACY_PATH = "/config.json";   // where firmware before 2026-12 kept them
+
+const char* deviceId() {
+  static char id[5] = "";
+  if (!id[0]) {
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);   // eFuse base MAC: valid before Wi-Fi starts
+    snprintf(id, sizeof(id), "%02X%02X", mac[4], mac[5]);
+  }
+  return id;
+}
+
+bool nvsPutJson(const char* ns, const char* key, JsonDocument& doc) {
+  size_t len = measureJson(doc);
+  char* buf = (char*)malloc(len + 1);
+  if (!buf) return false;
+  serializeJson(doc, buf, len + 1);
+  Preferences p;
+  bool ok = p.begin(ns, false) && p.putBytes(key, buf, len) == len;
+  p.end();
+  free(buf);
+  if (!ok) log_e("NVS write %s/%s (%u bytes) failed", ns, key, (unsigned)len);
+  return ok;
+}
+
+bool nvsGetJson(const char* ns, const char* key, JsonDocument& doc) {
+  Preferences p;
+  // read-write: a read-only open of a namespace that does not exist yet logs an error
+  if (!p.begin(ns, false)) return false;
+  size_t len = p.isKey(key) ? p.getBytesLength(key) : 0;
+  bool ok = false;
+  if (len) {
+    char* buf = (char*)malloc(len);
+    if (buf && p.getBytes(key, buf, len) == len) {
+      DeserializationError err = deserializeJson(doc, buf, len);
+      if (err) log_e("NVS %s/%s parse error: %s", ns, key, err.c_str());
+      ok = !err;
+    }
+    free(buf);
+  }
+  p.end();
+  return ok;
+}
 
 static void setStr(char* dst, size_t n, JsonVariantConst v) {
   if (v.is<const char*>()) strlcpy(dst, v.as<const char*>(), n);
@@ -11,7 +59,7 @@ static void setStr(char* dst, size_t n, JsonVariantConst v) {
 void configDefaults() {
   memset(&cfg, 0, sizeof(cfg));
   strlcpy(cfg.devName, "LED Controller", sizeof(cfg.devName));
-  strlcpy(cfg.hostname, "ledctrl", sizeof(cfg.hostname));
+  snprintf(cfg.hostname, sizeof(cfg.hostname), "ledctrl-%s", deviceId());   // unique per board
   strlcpy(cfg.tz, "EST5EDT,M3.2.0,M11.1.0", sizeof(cfg.tz));
   strlcpy(cfg.ntp, "pool.ntp.org", sizeof(cfg.ntp));
   cfg.pwmFreq = 1000;
@@ -23,7 +71,7 @@ void configDefaults() {
     snprintf(c.name, sizeof(c.name), "Channel %u", i + 1);
     c.pin = pins[i];
     c.enabled = i < cfg.numChannels;
-    c.invert = false;
+    c.invert = DEFAULT_INVERT;
     c.minPct = 8;
     c.maxPct = 100;
     c.gamma = 1.0f;
@@ -156,22 +204,31 @@ void configFromJson(JsonObjectConst o) {
 
 bool configLoad() {
   configDefaults();
-  File f = LittleFS.open(CFG_PATH, "r");
-  if (!f) { log_w("no config, using defaults"); return false; }
   JsonDocument doc;
+  if (nvsGetJson(NVS_NS, "json", doc)) {
+    configFromJson(doc.as<JsonObjectConst>());
+    return true;
+  }
+  // one-time migration from older firmware, which kept the settings on LittleFS
+  File f = LittleFS.open(LEGACY_PATH, "r");
+  if (!f) { log_w("no config, using defaults"); return false; }
   DeserializationError err = deserializeJson(doc, f);
   f.close();
   if (err) { log_e("config parse error: %s", err.c_str()); return false; }
   configFromJson(doc.as<JsonObjectConst>());
+  if (configSave()) { LittleFS.remove(LEGACY_PATH); log_w("config moved from LittleFS to NVS"); }
   return true;
 }
 
 bool configSave() {
   JsonDocument doc;
   configToJson(doc.to<JsonObject>(), true);
-  File f = LittleFS.open(CFG_PATH, "w");
-  if (!f) { log_e("cannot write config"); return false; }
-  serializeJson(doc, f);
-  f.close();
-  return true;
+  return nvsPutJson(NVS_NS, "json", doc);
+}
+
+void configErase() {
+  Preferences p;
+  if (p.begin(NVS_NS, false)) { p.clear(); p.end(); }
+  profilesErase();
+  LittleFS.remove(LEGACY_PATH);
 }

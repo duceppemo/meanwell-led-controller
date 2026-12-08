@@ -1,9 +1,15 @@
 #include "Schedule.h"
+#include "Config.h"
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <math.h>
 
 Profiles profiles;
-static const char* PATH = "/profiles.json";
+// NVS namespace "prof": "n" = profile count, "a" = active index, "p0".."p4" = one profile
+// each as JSON. One key per profile keeps every write small: NVS writes the new copy
+// before erasing the old one, and a single blob of all profiles could be ~9 KB.
+static const char* NVS_NS = "prof";
+static const char* LEGACY_PATH = "/profiles.json";   // firmware before 2026-12
 
 static void sortPoints(ChannelSchedule& s) {
   for (uint8_t i = 1; i < s.n; i++) {
@@ -62,22 +68,42 @@ float scheduleLevelAt(const ChannelSchedule& s, float t, bool smooth) {
   return a->level + (b->level - a->level) * f;
 }
 
+static void profileToJson(JsonObject j, const Profile& pr) {
+  j["name"] = pr.name; j["smooth"] = pr.smooth;
+  JsonArray chs = j["channels"].to<JsonArray>();
+  for (uint8_t c = 0; c < MAX_CHANNELS; c++) {
+    JsonArray pts = chs.add<JsonArray>();
+    for (uint8_t i = 0; i < pr.ch[c].n; i++) {
+      JsonArray pt = pts.add<JsonArray>();
+      pt.add(pr.ch[c].pts[i].minute); pt.add(pr.ch[c].pts[i].level);
+    }
+  }
+}
+
+static void profileFromJson(JsonObjectConst j, Profile& pr) {
+  memset(&pr, 0, sizeof(pr));
+  strlcpy(pr.name, j["name"] | "Profile", sizeof(pr.name));
+  pr.smooth = j["smooth"] | true;
+  uint8_t c = 0;
+  for (JsonArrayConst pts : j["channels"].as<JsonArrayConst>()) {
+    if (c >= MAX_CHANNELS) break;
+    ChannelSchedule& s = pr.ch[c];
+    s.n = 0;
+    for (JsonArrayConst pt : pts) {
+      if (s.n >= MAX_POINTS) break;
+      s.pts[s.n].minute = constrain((int)(pt[0] | 0), 0, 1439);
+      s.pts[s.n].level = constrain((float)(pt[1] | 0.0f), 0.0f, 100.0f);
+      s.n++;
+    }
+    sortPoints(s);
+    c++;
+  }
+}
+
 void profilesToJson(JsonObject o) {
   o["active"] = profiles.active;
   JsonArray arr = o["profiles"].to<JsonArray>();
-  for (uint8_t p = 0; p < profiles.count; p++) {
-    const Profile& pr = profiles.p[p];
-    JsonObject j = arr.add<JsonObject>();
-    j["name"] = pr.name; j["smooth"] = pr.smooth;
-    JsonArray chs = j["channels"].to<JsonArray>();
-    for (uint8_t c = 0; c < MAX_CHANNELS; c++) {
-      JsonArray pts = chs.add<JsonArray>();
-      for (uint8_t i = 0; i < pr.ch[c].n; i++) {
-        JsonArray pt = pts.add<JsonArray>();
-        pt.add(pr.ch[c].pts[i].minute); pt.add(pr.ch[c].pts[i].level);
-      }
-    }
-  }
+  for (uint8_t p = 0; p < profiles.count; p++) profileToJson(arr.add<JsonObject>(), profiles.p[p]);
 }
 
 void profilesFromJson(JsonObjectConst o) {
@@ -86,24 +112,7 @@ void profilesFromJson(JsonObjectConst o) {
     uint8_t p = 0;
     for (JsonObjectConst j : arr) {
       if (p >= MAX_PROFILES) break;
-      Profile& pr = profiles.p[p];
-      memset(&pr, 0, sizeof(pr));
-      strlcpy(pr.name, j["name"] | "Profile", sizeof(pr.name));
-      pr.smooth = j["smooth"] | true;
-      uint8_t c = 0;
-      for (JsonArrayConst pts : j["channels"].as<JsonArrayConst>()) {
-        if (c >= MAX_CHANNELS) break;
-        ChannelSchedule& s = pr.ch[c];
-        s.n = 0;
-        for (JsonArrayConst pt : pts) {
-          if (s.n >= MAX_POINTS) break;
-          s.pts[s.n].minute = constrain((int)(pt[0] | 0), 0, 1439);
-          s.pts[s.n].level = constrain((float)(pt[1] | 0.0f), 0.0f, 100.0f);
-          s.n++;
-        }
-        sortPoints(s);
-        c++;
-      }
+      profileFromJson(j, profiles.p[p]);
       p++;
     }
     profiles.count = p;
@@ -111,9 +120,31 @@ void profilesFromJson(JsonObjectConst o) {
   profiles.active = constrain((int)(o["active"] | (int)profiles.active), 0, max(0, profiles.count - 1));
 }
 
+static bool loadFromNvs() {
+  Preferences p;
+  if (!p.begin(NVS_NS, false)) return false;    // read-write: see nvsGetJson()
+  uint8_t n = p.getUChar("n", 0), a = p.getUChar("a", 0);
+  p.end();
+  if (n == 0 || n > MAX_PROFILES) return false;
+  uint8_t got = 0;
+  for (uint8_t i = 0; i < n; i++) {
+    char key[12]; snprintf(key, sizeof(key), "p%u", (unsigned)i);
+    JsonDocument doc;
+    if (!nvsGetJson(NVS_NS, key, doc)) { log_e("profile %u missing in NVS", i); continue; }
+    profileFromJson(doc.as<JsonObjectConst>(), profiles.p[got++]);
+  }
+  if (got == 0) return false;
+  profiles.count = got;
+  profiles.active = a < got ? a : 0;
+  return true;
+}
+
 bool profilesLoad() {
   profilesDefaults();
-  File f = LittleFS.open(PATH, "r");
+  if (loadFromNvs()) return true;
+  profilesDefaults();
+  // one-time migration from older firmware, which kept the schedules on LittleFS
+  File f = LittleFS.open(LEGACY_PATH, "r");
   if (!f) return false;
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, f);
@@ -121,15 +152,33 @@ bool profilesLoad() {
   if (err) { log_e("profiles parse error: %s", err.c_str()); profilesDefaults(); return false; }
   profilesFromJson(doc.as<JsonObjectConst>());
   if (profiles.count == 0) profilesDefaults();
+  if (profilesSave()) { LittleFS.remove(LEGACY_PATH); log_w("schedules moved from LittleFS to NVS"); }
   return true;
 }
 
 bool profilesSave() {
-  JsonDocument doc;
-  profilesToJson(doc.to<JsonObject>());
-  File f = LittleFS.open(PATH, "w");
-  if (!f) return false;
-  serializeJson(doc, f);
-  f.close();
-  return true;
+  bool ok = true;
+  for (uint8_t i = 0; i < profiles.count; i++) {
+    char key[12]; snprintf(key, sizeof(key), "p%u", (unsigned)i);
+    JsonDocument doc;
+    profileToJson(doc.to<JsonObject>(), profiles.p[i]);
+    ok &= nvsPutJson(NVS_NS, key, doc);
+  }
+  Preferences p;
+  if (!p.begin(NVS_NS, false)) return false;
+  for (uint8_t i = profiles.count; i < MAX_PROFILES; i++) {
+    char key[12]; snprintf(key, sizeof(key), "p%u", (unsigned)i);
+    if (p.isKey(key)) p.remove(key);
+  }
+  // count and active last, so an interrupted save never points at a profile not written yet
+  ok &= p.putUChar("n", profiles.count) == 1;
+  ok &= p.putUChar("a", profiles.active) == 1;
+  p.end();
+  return ok;
+}
+
+void profilesErase() {
+  Preferences p;
+  if (p.begin(NVS_NS, false)) { p.clear(); p.end(); }
+  LittleFS.remove(LEGACY_PATH);
 }

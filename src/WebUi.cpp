@@ -300,7 +300,7 @@ void webLoop() {
 
   if (a & ACT_FACTORY) {
     log_w("factory reset");
-    LittleFS.remove("/config.json"); LittleFS.remove("/profiles.json");
+    configErase();                 // settings, Wi-Fi credentials and schedules (NVS)
     Preferences p; p.begin("time", false); p.clear(); p.end();
     WiFi.disconnect(true, true);
     delay(200); ESP.restart();

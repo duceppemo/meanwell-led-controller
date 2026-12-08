@@ -6,19 +6,22 @@
    **LEDctrl-xxxx**. Join it; the captive portal opens the UI (or browse to
    `http://192.168.4.1`).
 2. **Settings → Wi-Fi → Scan**, pick your network, enter the password, **Connect**.
-   Rejoin your home network and open `http://ledctrl.local` (or the IP from your router).
+   Rejoin your home network and open `http://ledctrl-xxxx.local`, with the same four
+   characters as the access point name (or the IP from your router). Each board gets its
+   own name, so several controllers can share a network.
    The AP closes 3 minutes after the station link is up and comes back automatically if
    the link is lost for more than 20 s, or when you hold the BOOT button for 5 s.
 3. **Settings → Time**: pick your timezone. NTP syncs automatically; without internet use
    *Set clock from this browser*.
 4. **Settings → Channels**: number of channels, GPIO per channel, **Invert** when using an
-   open-collector transistor (see [HARDWARE.md](HARDWARE.md)), the driver's minimum % and
-   an optional maximum.
+   open-collector transistor (see [HARDWARE.md](HARDWARE.md); already ticked on the
+   `xiao-c3` build), the driver's minimum % and an optional maximum.
 5. **Schedule**: pick a profile, use the wizard or click on the graph to add points,
    **Save**, **Set active**. **Dashboard → Preview day** plays the curve in 60 s on the
    real fixture.
 
 Hold BOOT for 15 s to factory-reset (erases config, schedules and Wi-Fi credentials).
+Updating the web UI does not erase them: they are stored in NVS, not with the UI files.
 
 ## Pages
 
@@ -50,10 +53,12 @@ clear text) and flash firmware. Mitigations:
 All endpoints return JSON. `GET` reads; `POST` writes a JSON body and **requires**
 `Content-Type: application/json` (requests without it are not matched and return 404).
 
+Replace `xxxx` with your board's four characters, or use its IP address.
+
 ```sh
-curl http://ledctrl.local/api/status
+curl http://ledctrl-xxxx.local/api/status
 curl -X POST -H "Content-Type: application/json" \
-     -d '{"mode":"off","timeoutS":900}' http://ledctrl.local/api/mode
+     -d '{"mode":"off","timeoutS":900}' http://ledctrl-xxxx.local/api/mode
 ```
 
 | Endpoint | Body / result |
@@ -84,12 +89,12 @@ curl -X POST -H "Content-Type: application/json" \
 ```yaml
 rest_command:
   grow_light_pause:
-    url: http://ledctrl.local/api/mode
+    url: http://ledctrl-xxxx.local/api/mode
     method: post
     content_type: application/json
     payload: '{"mode":"off","timeoutS":900}'
   grow_light_temp:
-    url: http://ledctrl.local/api/sensors
+    url: http://ledctrl-xxxx.local/api/sensors
     method: post
     content_type: application/json
     payload: '{"temp": {{ states("sensor.tent_temperature") }} }'
@@ -97,7 +102,7 @@ rest_command:
 sensor:
   - platform: rest
     name: Grow light channel 1
-    resource: http://ledctrl.local/api/status
+    resource: http://ledctrl-xxxx.local/api/status
     value_template: "{{ value_json.engine.channels[0].output | round(0) }}"
     unit_of_measurement: "%"
 ```
