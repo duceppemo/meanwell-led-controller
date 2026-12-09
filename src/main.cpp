@@ -83,6 +83,19 @@ void setup() {
   log_i("ready: %u channels, profile '%s'", cfg.numChannels, profiles.p[profiles.active].name);
 }
 
+// Serial console: type "knob" for the knob diagnostics (same as knobDiag in /api/status).
+static void consoleLoop() {
+  static char line[16]; static uint8_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == '\r' || c == '\n') {
+      line[n] = 0;
+      if (!strcmp(line, "knob")) { JsonDocument d; knobDiagJson(d.to<JsonObject>()); serializeJson(d, Serial); Serial.println(); }
+      n = 0;
+    } else if (n < sizeof(line) - 1) line[n++] = c;
+  }
+}
+
 void loop() {
   wifiLoop();
   timeLoop();
@@ -93,5 +106,6 @@ void loop() {
   bleLoop();
   buttonLoop();
   ledLoop();
+  consoleLoop();
   delay(2);
 }

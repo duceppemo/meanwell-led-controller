@@ -225,6 +225,17 @@ If the light dims when you turn clockwise, tick Reverse direction in Settings â†
 swap A and B. Datasheets differ on whether the A-C-B pin order is drawn from above or
 below, so the direction may come out reversed; that is all a swap does.
 
+**If the knob does nothing,** open the System page and watch the *Knob* row while you
+turn it (or type `knob` in the serial monitor). It shows the live pin levels and counters
+since boot:
+
+| What you see | Cause |
+|---|---|
+| no raw changes when turning | no signal reaches D2 / D3: wiring, or the common pin is not on GND |
+| edges, and *skipped* equal to edges, no clicks | A and B change together: they are shorted (solder bridge between D2 and D3), or a KY-040's + pin is open |
+| edges but few clicks | wrong *Steps per click* for the part |
+| clicks counted but the light does not follow | report it: that is a firmware fault |
+
 The firmware samples the encoder every 0.5 ms and accepts a level only after two equal
 readings, so contact bounce is ignored. A click counts only when the encoder reaches its
 rest position, which means a wobble around one detent never moves the light.

@@ -376,11 +376,21 @@ $('#btnConnect').onclick = async () => {
 $('#btnBrowserTime').onclick = () => api('time', { epoch: Math.floor(Date.now() / 1000) }).then(() => { toast('Clock set'); poll(); }).catch(fail);
 
 /* ---------------- system ---------------- */
+// Live knob check: turn it and watch the counters. Both levels read 1 at rest with the
+// common pin on GND; raw changes without edges means noise, edges without clicks means a
+// wiring or steps-per-click problem.
+function knobText(k) {
+  if (!k || k.a < 0) return 'not configured';
+  if (!k.running) return 'pins set but not running (reboot after changing them)';
+  return `A=${k.levelA} B=${k.levelB}` + (k.btn >= 0 ? ` push=${k.levelBtn}` : '') +
+    ` · ${k.rawChanges} raw changes · ${k.edges} edges (${k.skips} skipped) · ${k.clicks} clicks · ${k.presses} presses`;
+}
 function renderSys() {
   const up = st.uptimeS, d = Math.floor(up / 86400), hh = Math.floor(up % 86400 / 3600), mm = Math.floor(up % 3600 / 60);
   const rows = [['Firmware', st.fw], ['Uptime', (d ? d + 'd ' : '') + hh + 'h ' + mm + 'm'], ['Free heap', Math.round(st.heap / 1024) + ' kB'],
     ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', st.time.now + ' (' + st.time.tz + ')'],
     ['Local temp sensor', st.sensors.local ? 'DS18B20 found' : 'none'],
+    ['Knob', knobText(st.knobDiag)],
     ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];
   $('#sysInfo').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
 }

@@ -94,6 +94,7 @@ static void statusJson(JsonObject o) {
   engineStatusJson(o["engine"].to<JsonObject>());
   o["master"] = cfg.master;
   o["knob"] = knobPresent();
+  knobDiagJson(o["knobDiag"].to<JsonObject>());
   o["storageError"] = storageFailed();   // a settings / schedule save to NVS has failed since boot
 }
 

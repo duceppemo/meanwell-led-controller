@@ -30,11 +30,18 @@ static uint32_t s_btnChangedAt = 0;
 // index = previous state << 2 | new state, state = A << 1 | B; skipped states count 0
 static const int8_t QDEC[16] = { 0, -1, 1, 0,  1, 0, 0, -1,  -1, 0, 0, 1,  0, 1, -1, 0 };
 
+// diagnostics, written by the sampler only
+static volatile uint32_t s_rawChanges = 0, s_edges = 0, s_skips = 0;
+static volatile int32_t  s_clicksNet = 0;
+static uint32_t s_presses = 0;
+
 static void sample(void*) {
   uint8_t cur = (uint8_t)((digitalRead(s_a) << 1) | digitalRead(s_b));
-  if (cur != s_raw) { s_raw = cur; s_same = 1; return; }
+  if (cur != s_raw) { s_raw = cur; s_same = 1; s_rawChanges = s_rawChanges + 1; return; }
   if (s_same < 2) s_same++;
   if (s_same < 2 || cur == s_stable) return;
+  s_edges = s_edges + 1;
+  if ((s_stable ^ cur) == 3) s_skips = s_skips + 1;   // A and B changed together: a state was missed
 
   int8_t step = QDEC[(s_stable << 2) | cur];
   s_stable = cur;
@@ -52,6 +59,7 @@ static void sample(void*) {
     }
   }
   if (click) {
+    s_clicksNet = s_clicksNet + click;
     portENTER_CRITICAL(&s_mux);
     s_clicks += click;
     portEXIT_CRITICAL(&s_mux);
@@ -110,7 +118,18 @@ void knobLoop() {
     if (raw != s_btnRaw) { s_btnRaw = raw; s_btnChangedAt = now; }
     if (raw != s_btnStable && now - s_btnChangedAt > 30) {
       s_btnStable = raw;
-      if (s_btnStable) { StateGuard g; engineKnobPress(); }   // act on press, not release
+      if (s_btnStable) { s_presses++; StateGuard g; engineKnobPress(); }   // act on press, not release
     }
   }
+}
+
+void knobDiagJson(JsonObject o) {
+  o["a"] = cfg.knobA; o["b"] = cfg.knobB; o["btn"] = cfg.knobBtn;
+  o["running"] = knobPresent();
+  if (cfg.knobA >= 0) o["levelA"] = digitalRead(cfg.knobA);
+  if (cfg.knobB >= 0) o["levelB"] = digitalRead(cfg.knobB);
+  if (cfg.knobBtn >= 0) o["levelBtn"] = digitalRead(cfg.knobBtn);
+  o["rawChanges"] = s_rawChanges; o["edges"] = s_edges; o["skips"] = s_skips;
+  o["clicks"] = s_clicksNet; o["presses"] = s_presses;
+  o["stepsPerClick"] = cfg.knobDivider;
 }
