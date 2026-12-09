@@ -166,6 +166,9 @@ name when you flip the board.
   wire W1 on the component side. A bare encoder leaves it free.
 - There is no relay header. D7 is free if you want to wire a relay module by hand.
 
+Part numbers for everything on the board, and for the optional knob, sensor and relay,
+are in [BOM.md](BOM.md).
+
 The layout comes from `docs/images/gen_perfboard.py`, which also checks the wiring against
 the netlist before drawing. Edit the layout there and rerun it rather than editing the SVG.
 

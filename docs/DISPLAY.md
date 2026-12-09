@@ -13,7 +13,7 @@ An **ESP32-2432S028** "cheap yellow display": ESP32 (4 MB flash), 2.8" 320 × 24
 resistive touch, powered from USB. The project was built on the revision with one
 micro-USB and one USB-C port, which has an ST7789 screen (no colour inversion) and a
 CH340C USB chip. Other revisions may need the colour settings in `display/src/Board.h`
-changed.
+changed. Digi-Key does not sell this board; see [BOM.md](BOM.md#touch-panel-optional).
 
 ## Install
 
