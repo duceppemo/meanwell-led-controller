@@ -9,44 +9,56 @@
 
 namespace {
 
-// palette of the web UI
+// palette of the web UI; channel colours by channel number, as in the web UI
 constexpr uint16_t BG = rgb(0x0f1318), CARD = rgb(0x171d25), CARD2 = rgb(0x1e2630), FG = rgb(0xe6edf3),
                    MUTED = rgb(0x8b98a5), LINE = rgb(0x2a3441), ACC = rgb(0xf6c344), ACC2 = rgb(0x4fc3f7),
                    DANGER = rgb(0xff6b6b), OK = rgb(0x7ddc8a);
-constexpr uint16_t CH_COL[3] = { rgb(0xf6c344), rgb(0x4fc3f7), rgb(0xff7b7b) };
+constexpr uint16_t CH_COL[8] = { rgb(0xf6c344), rgb(0x4fc3f7), rgb(0xff7b7b), rgb(0x7ddc8a),
+                                 rgb(0xc792ea), rgb(0xffab70), rgb(0x64ffda), rgb(0xf48fb1) };
 
-const lgfx::IFont* F_SMALL = &lgfx::fonts::Font2;   // 16 px
-const lgfx::IFont* F_BIG = &lgfx::fonts::Font4;     // 26 px
+const lgfx::IFont* F_SMALL = &lgfx::fonts::Font2;   // 16 px, ASCII only
+const lgfx::IFont* F_BIG = &lgfx::fonts::Font4;     // 26 px, ASCII only
+using Datum = lgfx::textdatum_t;
 
 enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS };
-enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL, B_WIFI,
-                 SL_MASTER = 40, SL_CH = 50 };
+enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL,
+                 B_WIFI, B_FORGET, B_CANCEL, SL_MASTER = 40, SL_CH = 50 };
 
 Screen s_scr = S_NONE;
-bool s_settings = false, s_full = true, s_changed = true;
+bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
 uint32_t s_seenVer = 0;
 Controller s_list[MAX_CTRL];
 int s_n = 0, s_sel = 0;
+IPAddress s_selIp;
+char s_msg[40] = "";                 // one-line feedback on the settings screen
+uint32_t s_wifiArmUntil = 0;         // "Wi-Fi setup" needs a second tap within 4 s
 
-// visible channel rows: indexes of enabled channels, at most 3
-int s_rows[3], s_nRows = -1;
+// visible channel rows: indexes of enabled channels, at most 3, plus how many more exist
+int s_rows[3], s_nRows = -1, s_more = 0;
+
+// a value the panel just sent, shown until the controller reports it (or 3 s pass), so a
+// slider does not jump back while the command is on its way
+struct Hold { float v; uint32_t until; };
+Hold s_holdCh[MAX_CH], s_holdMaster;
 
 // touch
 struct Hit { int16_t x, y, w, h; uint8_t id; };
-Hit s_hits[20]; int s_nHits = 0;
+Hit s_hits[24]; int s_nHits = 0;
 bool s_down = false, s_swallow = false;
-uint8_t s_pressId = 0;
-int s_dragId = 0; float s_dragVal = 0; uint32_t s_dragSentAt = 0; float s_dragSent = -1;
+uint8_t s_pressId = 0; int s_pressX = 0;
+int s_dragId = 0; bool s_dragActive = false;
+float s_dragVal = 0, s_dragSent = -1; uint32_t s_dragSentAt = 0;
 uint32_t s_lastTouch = 0; bool s_dimmed = false;
 
 // text cache: redraw a slot only when its text changes, so nothing flickers
-char s_cache[32][48];
+char s_cache[32][56];
 
 const int BAR_X = 14, BAR_W = 292;
 const int ROW_Y0 = 66, ROW_H = 32, MASTER_Y = 164, BTN_Y = 200, BTN_H = 36;
 
+// ---------------------------------------------------------------- helpers
 void addHit(int x, int y, int w, int h, uint8_t id) {
-  if (s_nHits < 20) s_hits[s_nHits++] = { (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, id };
+  if (s_nHits < 24) s_hits[s_nHits++] = { (int16_t)x, (int16_t)y, (int16_t)w, (int16_t)h, id };
 }
 uint8_t hitAt(int x, int y) {
   for (int i = 0; i < s_nHits; i++) {
@@ -56,20 +68,47 @@ uint8_t hitAt(int x, int y) {
   return 0;
 }
 
+// The fonts are ASCII only: fold accented Latin letters from UTF-8 to plain ones
+// ("Récif" -> "Recif") and turn anything else into '?'.
+void ascii(const char* in, char* out, size_t n) {
+  static const char* LATIN = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
+  size_t k = 0;
+  for (const uint8_t* p = (const uint8_t*)in; *p && k + 1 < n; p++) {
+    if (*p < 0x80) out[k++] = *p;
+    else if (*p == 0xC3 && p[1] >= 0x80 && p[1] <= 0xBF) { out[k++] = LATIN[p[1] - 0x80]; p++; }
+    else if ((*p & 0xC0) == 0xC0) { out[k++] = '?'; while ((p[1] & 0xC0) == 0x80) p++; }
+  }
+  out[k] = 0;
+}
+
+// shorten s with "..." until it fits maxW pixels in the given font
+void fit(const char* s, char* out, size_t n, const lgfx::IFont* font, int maxW) {
+  gfx->setFont(font);
+  strlcpy(out, s, n);
+  if (gfx->textWidth(out) <= maxW) return;
+  for (size_t len = strlen(out); len > 0; len--) {
+    out[len] = 0;
+    char t[64]; snprintf(t, sizeof(t), "%s...", out);
+    if (gfx->textWidth(t) <= maxW) { strlcpy(out, t, n); return; }
+  }
+}
+
 void text(int slot, int x, int y, int w, int h, const char* s, uint16_t fg, uint16_t bg,
-          lgfx::textdatum_t datum = lgfx::textdatum_t::middle_left, const lgfx::IFont* font = nullptr) {
-  char key[48];
-  snprintf(key, sizeof(key), "%04X%04X%s", fg, bg, s);
+          Datum datum = Datum::middle_left, const lgfx::IFont* font = nullptr) {
+  char key[56];
+  snprintf(key, sizeof(key), "%04X%04X%d%s", fg, bg, font == F_BIG, s);
   if (slot >= 0 && !strcmp(s_cache[slot], key)) return;
   if (slot >= 0) strlcpy(s_cache[slot], key, sizeof(s_cache[slot]));
+  char shown[64];
+  fit(s, shown, sizeof(shown), font ? font : F_SMALL, w - 8);   // never spill out of the box
   gfx->fillRect(x, y, w, h, bg);
   gfx->setFont(font ? font : F_SMALL);
   gfx->setTextColor(fg, bg);
   gfx->setTextDatum(datum);
   int tx = x + 4;
-  if (datum == lgfx::textdatum_t::middle_center) tx = x + w / 2;
-  else if (datum == lgfx::textdatum_t::middle_right) tx = x + w - 4;
-  gfx->drawString(s, tx, y + h / 2);
+  if (datum == Datum::middle_center) tx = x + w / 2;
+  else if (datum == Datum::middle_right) tx = x + w - 4;
+  gfx->drawString(shown, tx, y + h / 2);
 }
 
 void button(int x, int y, int w, int h, const char* label, uint8_t id, bool active = false, uint16_t col = ACC2) {
@@ -77,7 +116,7 @@ void button(int x, int y, int w, int h, const char* label, uint8_t id, bool acti
   gfx->drawRoundRect(x, y, w, h, 7, active ? col : LINE);
   gfx->setFont(F_SMALL);
   gfx->setTextColor(active ? BG : FG, active ? col : CARD2);
-  gfx->setTextDatum(lgfx::textdatum_t::middle_center);
+  gfx->setTextDatum(Datum::middle_center);
   gfx->drawString(label, x + w / 2, y + h / 2);
   addHit(x, y, w, h, id);
 }
@@ -103,92 +142,145 @@ uint16_t modeColour(const char* m) {
 }
 
 const Controller* cur() { return (s_n > 0 && s_sel < s_n) ? &s_list[s_sel] : nullptr; }
+bool isManual(const Controller* c) { return c && c->st.valid && !strcmp(c->st.mode, "manual"); }
 
 int countRows(const Controller& c) {
-  int n = 0;
-  for (int i = 0; i < c.st.nch && n < 3; i++) if (c.st.ch[i].enabled) s_rows[n++] = i;
+  int n = 0, all = 0;
+  for (int i = 0; i < c.st.nch; i++) {
+    if (!c.st.ch[i].enabled) continue;
+    all++;
+    if (n < 3) s_rows[n++] = i;
+  }
+  s_more = all - n;
   return n;
 }
 
+void clearHolds() { for (auto& h : s_holdCh) h.until = 0; s_holdMaster.until = 0; }
+bool held(const Hold& h) { return h.until && (int32_t)(h.until - millis()) > 0; }
+float shown(Hold& h, float reported) {
+  if (!held(h)) return reported;
+  if (fabsf(reported - h.v) < 0.6f) { h.until = 0; return reported; }   // the controller caught up
+  return h.v;
+}
+
+float chanValue(const Controller& c, int r) {     // what row r shows right now
+  if (s_dragId == SL_CH + r && s_dragActive) return s_dragVal;
+  int idx = s_rows[r];
+  const ChanState& ch = c.st.ch[idx];
+  return isManual(&c) ? shown(s_holdCh[idx], ch.manual) : ch.output;
+}
+float masterValue(const Controller& c) {
+  if (s_dragId == SL_MASTER && s_dragActive) return s_dragVal;
+  return shown(s_holdMaster, c.st.master);
+}
+
 // ---------------------------------------------------------------- dashboard
+void registerDashHits() {
+  s_nHits = 0;
+  addHit(0, 0, 46, 32, B_PREV); addHit(228, 0, 46, 32, B_NEXT); addHit(274, 0, 46, 32, B_SETTINGS);
+  // sliders: the band around each bar only, with a gap above the mode buttons
+  for (int r = 0; r < s_nRows; r++) addHit(0, ROW_Y0 + r * ROW_H + 8, 320, 24, SL_CH + r);
+  addHit(0, MASTER_Y + 8, 320, 25, SL_MASTER);
+}
+
 void dashDynamic() {
   const Controller* c = cur();
   if (!c) return;
   const CtrlStatus& st = c->st;
+  char raw[40], label[40], key[56];
 
-  // title (shrinks for long names)
-  const char* label = ctrlLabel(*c);
-  text(0, 46, 0, 182, 32, label, c->online ? FG : MUTED, CARD, lgfx::textdatum_t::middle_center,
-       strlen(label) > 11 ? F_SMALL : F_BIG);
+  // title: big font if it fits, otherwise small, shortened with "..." if still too long
+  ctrlLabel(*c, raw, sizeof(raw)); ascii(raw, label, sizeof(label));
+  gfx->setFont(F_BIG);
+  const lgfx::IFont* tf = gfx->textWidth(label) <= 172 ? F_BIG : F_SMALL;
+  text(0, 48, 0, 180, 32, label, c->online ? FG : MUTED, CARD, Datum::middle_center, tf);
+
+  // arrows: lit only when there is another controller to go to
+  snprintf(key, sizeof(key), "%d", s_n > 1);
+  if (strcmp(s_cache[3], key)) {
+    strlcpy(s_cache[3], key, sizeof(s_cache[3]));
+    gfx->setFont(F_BIG); gfx->setTextDatum(Datum::middle_center);
+    gfx->setTextColor(s_n > 1 ? FG : LINE, CARD);
+    gfx->drawString("<", 22, 16);
+    gfx->drawString(">", 250, 16);
+  }
 
   if (!st.valid) {
-    char w[48]; snprintf(w, sizeof(w), "Waiting for %s ...", c->ip.toString().c_str());
-    text(1, 8, 36, 304, 24, w, MUTED, BG);
+    char w[48];
+    snprintf(w, sizeof(w), c->failures >= 2 ? "Not answering: %s" : "Waiting for %s ...", c->ip.toString().c_str());
+    text(1, 6, 35, 308, 26, w, c->failures >= 2 ? DANGER : MUTED, BG);
     return;
   }
 
-  // mode pill
-  char pill[40];
+  // mode pill, with the time left of any timed mode
+  char pill[48], prof[24];
   uint16_t pc = modeColour(st.mode);
+  ascii(st.profile, prof, sizeof(prof));
   if (st.shutdown) { snprintf(pill, sizeof(pill), "THERMAL SHUTDOWN"); pc = DANGER; }
-  else if (!strcmp(st.mode, "auto")) snprintf(pill, sizeof(pill), "AUTO  %s", st.profile);
+  else if (!strcmp(st.mode, "auto")) snprintf(pill, sizeof(pill), "AUTO  %s", prof);
   else if (!strcmp(st.mode, "manual")) snprintf(pill, sizeof(pill), "MANUAL%s", !strcmp(st.source, "knob") ? "  knob" : "");
-  else if (!strcmp(st.mode, "off") && st.timeoutS > 0) snprintf(pill, sizeof(pill), "OFF  %ld min", (long)((st.timeoutS + 59) / 60));
   else { snprintf(pill, sizeof(pill), "%s", st.mode); for (char* p = pill; *p; p++) *p = toupper(*p); }
-  pill[22] = 0;
-  char key[48]; snprintf(key, sizeof(key), "%04X%s", pc, pill);
+  if (!st.shutdown && st.timeoutS > 0) {
+    size_t k = strlen(pill);
+    snprintf(pill + k, sizeof(pill) - k, "  %ld min", (long)((st.timeoutS + 59) / 60));
+  }
+  snprintf(key, sizeof(key), "%04X%s", pc, pill);
   if (strcmp(s_cache[1], key)) {
     strlcpy(s_cache[1], key, sizeof(s_cache[1]));
+    char fitted[48]; fit(pill, fitted, sizeof(fitted), F_SMALL, 176);
     gfx->fillRect(6, 35, 196, 26, BG);
     gfx->drawRoundRect(8, 36, 192, 24, 12, pc);
-    gfx->setFont(F_SMALL); gfx->setTextColor(pc, BG); gfx->setTextDatum(lgfx::textdatum_t::middle_center);
-    gfx->drawString(pill, 104, 48);
+    gfx->setFont(F_SMALL); gfx->setTextColor(pc, BG); gfx->setTextDatum(Datum::middle_center);
+    gfx->drawString(fitted, 104, 48);
   }
 
   // clock and temperature, or the offline warning
   char info[40];
+  const char* hhmm = strlen(st.clock) >= 16 ? st.clock + 11 : "--:--";
   if (!c->online) snprintf(info, sizeof(info), "not answering");
-  else if (st.hasTemp) snprintf(info, sizeof(info), "%.5s  %.1f C", strlen(st.clock) >= 16 ? st.clock + 11 : "--:--", st.temp);
-  else snprintf(info, sizeof(info), "%.5s", strlen(st.clock) >= 16 ? st.clock + 11 : "--:--");
-  text(2, 204, 36, 110, 24, info, c->online ? MUTED : DANGER, BG, lgfx::textdatum_t::middle_right);
+  else if (st.hasTemp) snprintf(info, sizeof(info), "%.5s  %.1f C", hhmm, st.temp);
+  else snprintf(info, sizeof(info), "%.5s", hhmm);
+  text(2, 204, 36, 110, 24, info, c->online ? MUTED : DANGER, BG, Datum::middle_right);
 
-  bool manual = !strcmp(st.mode, "manual");
+  bool manual = isManual(c);
   for (int r = 0; r < s_nRows; r++) {
-    const ChanState& ch = st.ch[s_rows[r]];
+    int idx = s_rows[r];
+    const ChanState& ch = st.ch[idx];
     int y = ROW_Y0 + r * ROW_H;
-    bool dragging = s_dragId == SL_CH + r;
-    float v = dragging ? s_dragVal : (manual ? ch.manual : ch.output);
-    char val[16]; snprintf(val, sizeof(val), "%.0f %%", v);
-    text(4 + r * 3, 8, y, 200, 16, ch.name, FG, BG);
-    text(5 + r * 3, 208, y, 104, 16, val, FG, BG, lgfx::textdatum_t::middle_right);
-    snprintf(key, sizeof(key), "%d,%d,%d", (int)v, manual ? -1 : (int)ch.target, (int)manual);
+    float v = chanValue(*c, r);
+    char name[64], nm[24], val[16];
+    ascii(ch.name, nm, sizeof(nm));
+    if (r == 2 && s_more > 0) snprintf(name, sizeof(name), "%s  (+%d in the web UI)", nm, s_more);
+    else strlcpy(name, nm, sizeof(name));
+    snprintf(val, sizeof(val), "%.0f %%", v);
+    text(4 + r * 3, 8, y, 230, 16, name, c->online ? FG : MUTED, BG);
+    text(5 + r * 3, 238, y, 76, 16, val, FG, BG, Datum::middle_right);
+    snprintf(key, sizeof(key), "%d,%d,%d,%d", idx, (int)v, manual ? -1 : (int)ch.target, (int)manual);
     if (strcmp(s_cache[6 + r * 3], key)) {
       strlcpy(s_cache[6 + r * 3], key, sizeof(s_cache[6 + r * 3]));
-      bar(y + 18, v, manual ? -1 : ch.target, CH_COL[r % 3], manual);
+      bar(y + 18, v, manual ? -1 : ch.target, CH_COL[idx % 8], manual);
     }
   }
 
-  // master
-  float mv = s_dragId == SL_MASTER ? s_dragVal : st.master;
+  float mv = masterValue(*c);
   char mval[16]; snprintf(mval, sizeof(mval), "%.0f %%", mv);
   text(20, 8, MASTER_Y, 200, 16, "Master", MUTED, BG);
-  text(21, 208, MASTER_Y, 104, 16, mval, FG, BG, lgfx::textdatum_t::middle_right);
+  text(21, 208, MASTER_Y, 106, 16, mval, FG, BG, Datum::middle_right);
   snprintf(key, sizeof(key), "%d", (int)mv);
   if (strcmp(s_cache[22], key)) { strlcpy(s_cache[22], key, sizeof(s_cache[22])); bar(MASTER_Y + 18, mv, -1, MUTED, true); }
 
-  // mode buttons, redrawn when the mode changes
-  bool paused = !strcmp(st.mode, "off") && st.timeoutS > 0;
-  snprintf(key, sizeof(key), "%s%d", st.mode, (int)paused);
+  // mode buttons, redrawn when the mode changes; "30 min off" lights only for a pause of up
+  // to 30 min, a longer one (set from the web UI) lights Off
+  bool off = !strcmp(st.mode, "off");
+  bool paused = off && st.timeoutS > 0 && st.timeoutS <= 1800;
+  snprintf(key, sizeof(key), "%s%d%d", st.mode, (int)paused, (int)c->online);
   if (strcmp(s_cache[23], key)) {
     strlcpy(s_cache[23], key, sizeof(s_cache[23]));
-    s_nHits = 0;   // the buttons are re-added below; re-add the rest too
-    addHit(0, 0, 46, 32, B_PREV); addHit(228, 0, 46, 32, B_NEXT); addHit(274, 0, 46, 32, B_SETTINGS);
-    for (int r = 0; r < s_nRows; r++) addHit(0, ROW_Y0 + r * ROW_H, 320, ROW_H, SL_CH + r);
-    addHit(0, MASTER_Y, 320, 34, SL_MASTER);
+    registerDashHits();
     int w = 75, g = 4, x = 6;
     button(x, BTN_Y, w, BTN_H, "Auto", B_AUTO, !strcmp(st.mode, "auto"), OK); x += w + g;
     button(x, BTN_Y, w, BTN_H, "Manual", B_MANUAL, manual, ACC2); x += w + g;
-    button(x, BTN_Y, w, BTN_H, "Off", B_OFF, !strcmp(st.mode, "off") && !paused, DANGER); x += w + g;
+    button(x, BTN_Y, w, BTN_H, "Off", B_OFF, off && !paused, DANGER); x += w + g;
     button(x, BTN_Y, w, BTN_H, "30 min off", B_PAUSE, paused, ACC);
   }
 }
@@ -196,71 +288,77 @@ void dashDynamic() {
 void dashFull() {
   gfx->fillScreen(BG);
   gfx->fillRect(0, 0, 320, 32, CARD);
-  gfx->setFont(F_BIG); gfx->setTextDatum(lgfx::textdatum_t::middle_center);
-  gfx->setTextColor(s_n > 1 ? FG : LINE, CARD);
-  gfx->drawString("<", 22, 16);
-  gfx->drawString(">", 250, 16);
-  // settings icon: three lines
-  for (int i = 0; i < 3; i++) gfx->fillRect(286, 9 + i * 6, 22, 3, FG);
+  for (int i = 0; i < 3; i++) gfx->fillRect(286, 9 + i * 6, 22, 3, FG);   // settings icon
   const Controller* c = cur();
   s_nRows = c ? countRows(*c) : 0;
-  s_cache[23][0] = 0;   // forces the buttons, which also register the touch areas
+  s_wasValid = c && c->st.valid;
+  registerDashHits();   // also usable before the first status arrives
   dashDynamic();
-  if (c && !c->st.valid) {   // no buttons yet: keep the top bar usable
-    s_nHits = 0;
-    addHit(0, 0, 46, 32, B_PREV); addHit(228, 0, 46, 32, B_NEXT); addHit(274, 0, 46, 32, B_SETTINGS);
-  }
 }
 
 // ---------------------------------------------------------------- other screens
 void lines(const char* const* l, int n, int y0) {
-  for (int i = 0; i < n; i++) text(-1, 10, y0 + i * 22, 300, 20, l[i], i == 0 ? FG : MUTED, BG, lgfx::textdatum_t::middle_center);
+  for (int i = 0; i < n; i++) text(-1, 6, y0 + i * 22, 308, 20, l[i], i == 0 ? FG : MUTED, BG, Datum::middle_center);
+}
+
+void wifiButton(int x, int y, int w, int h) {
+  bool armed = s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) > 0;
+  button(x, y, w, h, armed ? "Tap again: Wi-Fi" : "Wi-Fi setup", B_WIFI, armed, ACC);
 }
 
 void setupFull() {
   gfx->fillScreen(BG);
-  text(-1, 0, 14, 320, 30, "Wi-Fi setup", FG, BG, lgfx::textdatum_t::middle_center, F_BIG);
-  String ap = "1. On your phone, join " + netPanelName();
-  String url = "2. If no page opens, go to http://" + netIp();
-  const char* l[] = { ap.c_str(), url.c_str(), "3. Pick your network, enter its password", "The panel then restarts and joins it." };
-  lines(l, 4, 70);
+  text(-1, 0, 8, 320, 30, "Wi-Fi setup", FG, BG, Datum::middle_center, F_BIG);
+  String l1 = "1. On your phone, join " + netPanelName();
+  String l2 = "2. Wi-Fi password: " + netPortalPassword();
+  String l3 = "3. If no page opens, go to http://" + netIp();
+  const char* l[] = { l1.c_str(), l2.c_str(), l3.c_str(), "4. Pick your network, enter its password" };
+  for (int i = 0; i < 4; i++) text(-1, 6, 48 + i * 24, 308, 22, l[i], i == 1 ? ACC : FG, BG, Datum::middle_center);
+  if (netHasCredentials()) button(90, 186, 140, 40, "Cancel", B_CANCEL);
 }
 
 void connectingFull() {
   gfx->fillScreen(BG);
-  text(-1, 0, 40, 320, 30, "Connecting", FG, BG, lgfx::textdatum_t::middle_center, F_BIG);
-  String l1 = "to " + netSsid() + " ...";
+  text(-1, 0, 40, 320, 30, "Connecting", FG, BG, Datum::middle_center, F_BIG);
+  char ss[40]; ascii(netSsid().c_str(), ss, sizeof(ss));
+  String l1 = String("to ") + ss + " ...";
   const char* l[] = { l1.c_str(), "Wrong network or password?" };
   lines(l, 2, 84);
-  button(80, 170, 160, 40, "Wi-Fi setup", B_WIFI);
+  wifiButton(80, 170, 160, 40);
 }
 
 void searchFull() {
   gfx->fillScreen(BG);
-  text(-1, 0, 30, 320, 30, "Looking for controllers", FG, BG, lgfx::textdatum_t::middle_center, F_BIG);
-  String l1 = "on " + netSsid() + "  (panel " + netIp() + ")";
+  text(-1, 0, 30, 320, 30, "Looking for controllers", FG, BG, Datum::middle_center, F_BIG);
+  char ss[40]; ascii(netSsid().c_str(), ss, sizeof(ss));
+  String l1 = String("on ") + ss + "  (panel " + netIp() + ")";
   const char* l[] = { l1.c_str(), "Controllers must be on the same network." };
   lines(l, 2, 74);
   button(20, 170, 130, 40, "Search again", B_RESCAN);
   button(170, 170, 130, 40, "Settings", B_SETTINGS);
 }
 
+void settingsInfo() {
+  char l[4][64], ss[40];
+  ascii(netSsid().c_str(), ss, sizeof(ss));
+  int online = 0; for (int i = 0; i < s_n; i++) online += s_list[i].online;
+  snprintf(l[0], sizeof(l[0]), "Panel: %s   firmware %s", netPanelName().c_str(), PANEL_VERSION);
+  snprintf(l[1], sizeof(l[1]), "Wi-Fi: %s   %s", ss, netIp().c_str());
+  snprintf(l[2], sizeof(l[2]), "Controllers: %d known, %d answering", s_n, online);
+  snprintf(l[3], sizeof(l[3]), "%s", s_msg);
+  for (int i = 0; i < 4; i++) text(24 + i, 6, 38 + i * 20, 308, 18, l[i], i == 3 ? ACC : MUTED, BG);
+}
+
 void settingsFull() {
   gfx->fillScreen(BG);
-  text(-1, 0, 8, 320, 30, "Panel settings", FG, BG, lgfx::textdatum_t::middle_center, F_BIG);
-  char l1[48], l2[64], l3[48], l4[48];
-  snprintf(l1, sizeof(l1), "Panel: %s", netPanelName().c_str());
-  snprintf(l2, sizeof(l2), "Wi-Fi: %s  %s", netSsid().c_str(), netIp().c_str());
-  snprintf(l3, sizeof(l3), "Controllers found: %d", s_n);
-  snprintf(l4, sizeof(l4), "Firmware: %s", PANEL_VERSION);
-  text(-1, 10, 46, 300, 20, l1, MUTED, BG);
-  text(-1, 10, 68, 300, 20, l2, MUTED, BG);
-  text(-1, 10, 90, 300, 20, l3, MUTED, BG);
-  text(-1, 10, 112, 300, 20, l4, MUTED, BG);
-  button(10, 144, 145, 40, "Back", B_BACK, true, ACC2);
-  button(165, 144, 145, 40, "Search again", B_RESCAN);
-  button(10, 192, 145, 40, "Calibrate touch", B_CAL);
-  button(165, 192, 145, 40, "Wi-Fi setup", B_WIFI);
+  text(-1, 0, 4, 320, 30, "Panel settings", FG, BG, Datum::middle_center, F_BIG);
+  settingsInfo();
+  int w = 149, h = 32;
+  button(8, 124, w, h, "Back", B_BACK, true, ACC2);
+  button(163, 124, w, h, "Search again", B_RESCAN);
+  button(8, 162, w, h, "Calibrate touch", B_CAL);
+  button(163, 162, w, h, "Forget offline", B_FORGET);
+  wifiButton(8, 200, w, h);
 }
 
 void drawFull() {
@@ -279,46 +377,78 @@ void drawFull() {
 // ---------------------------------------------------------------- actions
 float sliderValue(int x) { return constrain((x - BAR_X) * 100.0f / BAR_W, 0.0f, 100.0f); }
 
+bool sliderAllowed(int id) {
+  const Controller* c = cur();
+  if (!c || !c->st.valid || !c->online) return false;
+  if (id == SL_MASTER) return true;
+  return id >= SL_CH && id < SL_CH + s_nRows && isManual(c);   // channels only in Manual
+}
+
+int knobX(int id) {
+  const Controller* c = cur();
+  float v = id == SL_MASTER ? masterValue(*c) : chanValue(*c, id - SL_CH);
+  return BAR_X + (int)(BAR_W * v / 100.0f);
+}
+
+void cancelDrag() { s_dragId = 0; s_dragActive = false; s_changed = true; }
+
+// Channel levels go out while dragging (4 per second); master only on release, because
+// the controller saves its settings to flash on every master change.
 void sendDrag(bool final) {
   const Controller* c = cur();
   if (!c || !c->st.valid) return;
+  if (s_dragId == SL_MASTER) {
+    if (!final) return;
+    netSetMaster(c->ip, s_dragVal);
+    s_holdMaster = { s_dragVal, millis() + 3000 };
+    return;
+  }
   if (!final && (millis() - s_dragSentAt < 250 || (int)s_dragVal == (int)s_dragSent)) return;
   s_dragSentAt = millis(); s_dragSent = s_dragVal;
-  if (s_dragId == SL_MASTER) { netSetMaster(s_dragVal); return; }
+  int idx = s_rows[s_dragId - SL_CH];
+  s_holdCh[idx] = { s_dragVal, millis() + 3000 };
+  // other channels: what the panel itself sent last, so a quick second drag does not
+  // carry the first channel's old level
   float levels[MAX_CH];
-  for (int i = 0; i < c->st.nch; i++) levels[i] = c->st.ch[i].manual;
-  levels[s_rows[s_dragId - SL_CH]] = s_dragVal;
-  netSetManual(levels, c->st.nch);
+  for (int i = 0; i < c->st.nch; i++) levels[i] = held(s_holdCh[i]) ? s_holdCh[i].v : c->st.ch[i].manual;
+  netSetManual(c->ip, levels, c->st.nch);
 }
 
 void action(uint8_t id) {
   const Controller* c = cur();
+  bool live = c && c->st.valid && c->online;
   switch (id) {
-    case B_PREV: if (s_n > 1) { netSelect((s_sel + s_n - 1) % s_n); } break;
-    case B_NEXT: if (s_n > 1) { netSelect((s_sel + 1) % s_n); } break;
-    case B_SETTINGS: s_settings = true; break;
+    case B_PREV: if (s_n > 1) netSelectIp(s_list[(s_sel + s_n - 1) % s_n].ip); break;
+    case B_NEXT: if (s_n > 1) netSelectIp(s_list[(s_sel + 1) % s_n].ip); break;
+    case B_SETTINGS: s_settings = true; s_msg[0] = 0; break;
     case B_BACK: s_settings = false; break;
-    case B_RESCAN: netRescan(); break;
-    case B_CAL: touchCalibrate(); s_full = true; break;
-    case B_WIFI: s_settings = false; netStartPortal(); break;
-    case B_AUTO: netSetMode("auto"); break;
-    case B_OFF: netSetMode("off"); break;
-    case B_PAUSE: netSetMode("off", 1800); break;
+    case B_RESCAN: netRescan(); snprintf(s_msg, sizeof(s_msg), "Searching ..."); s_changed = true; break;
+    case B_CAL:
+      snprintf(s_msg, sizeof(s_msg), touchCalibrate() ? "Touch calibrated" : "Calibration failed, old one kept");
+      uiInvalidate();
+      break;
+    case B_FORGET: snprintf(s_msg, sizeof(s_msg), "Forgot %d controller(s)", netForgetOffline()); s_changed = true; break;
+    case B_WIFI:
+      if (s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) > 0) {
+        s_wifiArmUntil = 0; s_settings = false;
+        netStartPortal();
+        uiInvalidate();
+      } else { s_wifiArmUntil = millis() + 4000; s_full = true; }
+      break;
+    case B_CANCEL: ESP.restart(); break;   // the saved Wi-Fi details are still there
+    case B_AUTO: if (live) netSetMode(c->ip, "auto"); break;
+    case B_OFF: if (live) netSetMode(c->ip, "off"); break;
+    case B_PAUSE: if (live) netSetMode(c->ip, "off", 1800); break;
     case B_MANUAL:
       // like the web UI: start Manual from the level before master scaling
-      if (c && c->st.valid) {
+      if (live) {
         float levels[MAX_CH];
         for (int i = 0; i < c->st.nch; i++) levels[i] = roundf(c->st.ch[i].base);
-        netSetManual(levels, c->st.nch);
+        clearHolds();
+        netSetManual(c->ip, levels, c->st.nch);
       }
       break;
   }
-}
-
-bool isSlider(uint8_t id) {
-  if (id == SL_MASTER) return true;
-  const Controller* c = cur();
-  return id >= SL_CH && id < SL_CH + 3 && c && !strcmp(c->st.mode, "manual");   // channels only in Manual
 }
 
 void handleTouch() {
@@ -328,26 +458,42 @@ void handleTouch() {
   if (p && !s_down) {
     s_down = true;
     if (s_dimmed) { s_swallow = true; return; }   // the first touch only wakes the screen
-    s_pressId = hitAt(x, y);
-    if (s_scr == S_DASH && isSlider(s_pressId)) { s_dragId = s_pressId; s_dragVal = sliderValue(x); s_dragSent = -1; s_changed = true; }
+    s_pressId = hitAt(x, y); s_pressX = x;
+    if (s_scr == S_DASH && sliderAllowed(s_pressId)) {
+      // grab the knob at once; elsewhere on the bar a drag starts only after real movement,
+      // so a tap near a bar never changes a level
+      s_dragId = s_pressId;
+      s_dragActive = abs(x - knobX(s_dragId)) <= 22;
+      if (s_dragActive) { s_dragVal = sliderValue(x); s_dragSent = -1; s_changed = true; }
+    }
   } else if (p && s_down) {
     if (s_swallow || !s_dragId) return;
+    if (!sliderAllowed(s_dragId)) { cancelDrag(); return; }   // e.g. the mode left Manual mid-drag
+    if (!s_dragActive) {
+      if (abs(x - s_pressX) < 9) return;
+      s_dragActive = true; s_dragSent = -1;
+    }
     float v = sliderValue(x);
     if ((int)v != (int)s_dragVal) { s_dragVal = v; s_changed = true; sendDrag(false); }
   } else if (!p && s_down) {
     s_down = false;
     if (s_swallow) { s_swallow = false; return; }
-    if (s_dragId) { sendDrag(true); s_dragId = 0; s_changed = true; }
-    else if (s_pressId && hitAt(x, y) == s_pressId) action(s_pressId);
+    if (s_dragId) {
+      if (s_dragActive && sliderAllowed(s_dragId)) sendDrag(true);
+      cancelDrag();
+    } else if (s_pressId && hitAt(x, y) == s_pressId) action(s_pressId);
     s_pressId = 0;
   }
 }
 
 void backlight() {
-  // dim after a minute without touch; the next touch only wakes it
+  // dim after a minute without touch; the next touch only wakes it. The setup screen
+  // stays bright while someone is configuring the panel.
   bool dim = millis() - s_lastTouch > 60000 && s_scr != S_SETUP;
   if (dim != s_dimmed) { s_dimmed = dim; ledcWrite(TFT_BL, dim ? 30 : 255); }
 }
+
+int s_otaLast = -1;
 
 }  // namespace
 
@@ -357,24 +503,36 @@ void uiBegin() {
   s_lastTouch = millis();
 }
 
+void uiInvalidate() {
+  s_full = true;
+  s_lastTouch = millis();
+  s_dimmed = false;
+  ledcWrite(TFT_BL, 255);
+}
+
+void uiOtaStart() { s_otaLast = -1; uiShowUpdating(0, 1); }
+
 void uiShowUpdating(unsigned done, unsigned total) {
-  static int last = -1;
   int pct = total ? (int)(done * 100ULL / total) : 0;
-  if (last < 0) { gfx->fillScreen(BG); ledcWrite(TFT_BL, 255); }
-  if (pct == last) return;
-  last = pct;
+  if (s_otaLast < 0) { gfx->fillScreen(BG); ledcWrite(TFT_BL, 255); s_dimmed = false; }
+  if (pct == s_otaLast) return;
+  s_otaLast = pct;
   char t[32]; snprintf(t, sizeof(t), "Updating panel  %d %%", pct);
-  text(-1, 0, 100, 320, 30, t, FG, BG, lgfx::textdatum_t::middle_center, F_BIG);
+  text(-1, 0, 100, 320, 30, t, FG, BG, Datum::middle_center, F_BIG);
   gfx->fillRect(20, 150, 280 * pct / 100, 10, ACC2);
 }
+
+void uiOtaError() { s_otaLast = -1; uiInvalidate(); }
 
 void uiLoop() {
   uint32_t v = netVersion();
   if (v != s_seenVer) {
     s_seenVer = v;
-    s_n = netControllers(s_list, MAX_CTRL);
-    int sel = netSelected();
-    if (sel != s_sel) { s_sel = sel; s_full = true; }
+    int sel = 0;
+    s_n = netControllers(s_list, MAX_CTRL, &sel);
+    IPAddress ip = s_n ? s_list[sel].ip : IPAddress();
+    s_sel = sel;
+    if (ip != s_selIp) { s_selIp = ip; s_full = true; clearHolds(); cancelDrag(); }
     s_changed = true;
   }
   NetState ns = netState();
@@ -383,11 +541,19 @@ void uiLoop() {
               : ns == NetState::Connecting ? S_CONNECTING
               : s_n == 0 ? S_SEARCH : S_DASH;
   if (want != s_scr) { s_scr = want; s_full = true; }
-  if (s_scr == S_DASH && cur() && countRows(*cur()) != s_nRows) s_full = true;   // channels enabled / disabled
+  if (s_scr == S_DASH && cur()) {
+    const Controller& c = *cur();
+    int oldMore = s_more, oldRows[3] = { s_rows[0], s_rows[1], s_rows[2] };
+    int rows = countRows(c);
+    bool layout = rows != s_nRows || s_more != oldMore || memcmp(oldRows, s_rows, sizeof(oldRows));
+    if (layout || c.st.valid != s_wasValid) { s_full = true; cancelDrag(); }
+  }
+  if (s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) <= 0) { s_wifiArmUntil = 0; s_full = true; }
 
   if (s_full) { drawFull(); s_full = false; s_changed = false; }
   else if (s_changed) {
     if (s_scr == S_DASH) dashDynamic();
+    else if (s_scr == S_SETTINGS) settingsInfo();
     s_changed = false;
   }
   handleTouch();

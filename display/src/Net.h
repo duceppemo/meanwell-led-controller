@@ -12,7 +12,7 @@ struct ChanState { char name[16]; bool enabled; float output, target, manual, ba
 struct CtrlStatus {
   bool valid;
   char name[32];       // device name ("LED Controller" unless renamed)
-  char hostname[32];   // e.g. ledctrl-3914
+  char hostname[32];   // e.g. ledctrl-3914: identifies a controller across IP changes
   char mode[10];       // auto | manual | off | preview
   char source[6];      // knob | web (manual only)
   char profile[24];
@@ -26,9 +26,10 @@ struct CtrlStatus {
 
 struct Controller {
   IPAddress ip;
-  bool online;
-  uint8_t failures;
-  CtrlStatus st;
+  bool online = false;
+  uint8_t failures = 0;
+  uint32_t lastOkMs = 0;
+  CtrlStatus st = {};
 };
 
 enum class NetState : uint8_t { Connecting, Connected, Portal };
@@ -38,19 +39,22 @@ void     netLoop();                      // call from loop(): Wi-Fi state, setup
 NetState netState();
 uint32_t netVersion();                   // changes whenever anything the UI shows changes
 String   netPanelName();                 // LEDpanel-XXXX (also the setup access point)
+String   netPortalPassword();            // password of the setup access point
+bool     netHasCredentials();
 String   netSsid();
 String   netIp();
 
-int  netControllers(Controller* out, int max);   // copy of the list, sorted by label
-int  netSelected();                              // index into that list
-void netSelect(int index);
+// copy of the list (sorted by label) and the index of the selected controller in it
+int  netControllers(Controller* out, int max, int* selected);
+void netSelectIp(IPAddress ip);
 void netRescan();
-const char* ctrlLabel(const Controller& c);      // name if renamed, else hostname, else IP
+int  netForgetOffline();                 // drop controllers that do not answer; returns how many
+void ctrlLabel(const Controller& c, char* out, size_t n);   // name if renamed, else hostname, else IP
 
-// commands to the selected controller (latest wins while one is in flight)
-void netSetMode(const char* mode, uint32_t timeoutS = 0);
-void netSetManual(const float* levels, int n);
-void netSetMaster(float pct);
+// commands, each to an explicit controller; the newest replaces an unsent older one
+void netSetMode(IPAddress target, const char* mode, uint32_t timeoutS = 0);
+void netSetManual(IPAddress target, const float* levels, int n);
+void netSetMaster(IPAddress target, float pct);
 
 void netStartPortal();                   // Wi-Fi setup access point with a web page
-void netSetOtaHooks(void (*start)(), void (*progress)(unsigned, unsigned));
+void netSetOtaHooks(void (*start)(), void (*progress)(unsigned, unsigned), void (*error)());

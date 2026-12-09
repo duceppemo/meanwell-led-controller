@@ -12,17 +12,22 @@
 
 CydDisplay* gfx = nullptr;
 
-static void otaStart() { uiShowUpdating(0, 1); }
+static void otaStart() { uiOtaStart(); }
 static void otaProgress(unsigned done, unsigned total) { uiShowUpdating(done, total); }
+static void otaError() { uiOtaError(); }
 
 static void console() {
-  static char line[16]; static uint8_t n = 0;
+  static char line[24]; static uint8_t n = 0;
   while (Serial.available()) {
     char c = Serial.read();
     if (c != '\r' && c != '\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
     line[n] = 0; n = 0;
-    if (!strcmp(line, "cal")) touchCalibrate();
-    else if (!strcmp(line, "wifi")) netStartPortal();
+    char* s = line; while (*s == ' ') s++;                        // trim
+    for (char* e = s + strlen(s); e > s && e[-1] == ' '; ) *--e = 0;
+    if (!*s) continue;
+    if (!strcmp(s, "cal")) { Serial.println(touchCalibrate() ? "calibrated" : "calibration failed, old one kept"); uiInvalidate(); }
+    else if (!strcmp(s, "wifi")) { netStartPortal(); uiInvalidate(); }
+    else Serial.println("commands: cal (touch calibration), wifi (Wi-Fi setup)");
   }
 }
 
@@ -31,7 +36,7 @@ static void bootButton() {
   static uint32_t pressedAt = 0;
   if (digitalRead(PIN_BOOT) == LOW) {
     if (!pressedAt) pressedAt = millis();
-    else if (millis() - pressedAt > 5000) { pressedAt = 0; netStartPortal(); }
+    else if (millis() - pressedAt > 5000) { pressedAt = 0; netStartPortal(); uiInvalidate(); }
   } else pressedAt = 0;
 }
 
@@ -44,9 +49,9 @@ void setup() {
   gfx->init();
   gfx->setRotation(1);
   uiBegin();
-  touchBegin();
-  netSetOtaHooks(otaStart, otaProgress);
-  netBegin();
+  netSetOtaHooks(otaStart, otaProgress, otaError);
+  netBegin();   // before calibration, so Wi-Fi comes up even if the touch panel is faulty
+  if (!touchBegin() && !touchCalibrate()) Serial.println("no touch calibration: type 'cal' to try again");
 }
 
 void loop() {
