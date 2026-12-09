@@ -1,49 +1,72 @@
-# Touch display client (work in progress)
+# Touch display client
 
 Firmware for an **ESP32-2432S028** "cheap yellow display" (2.8", 320 × 240, resistive
-touch) that will act as a remote panel for the LED controllers. It talks to their REST API
-over Wi-Fi only. The controller firmware in the parent folder is not changed by anything
-here.
+touch) that works as a remote panel for the LED controllers. It is a passive client of
+their REST API over Wi-Fi: nothing in the controller firmware is changed for it, and one
+panel can drive every controller on the network.
 
-## Status
+## What it does
 
-Only the bring-up test exists so far: `src/main.cpp` identifies the display controller,
-shows a colour test pattern and runs a guided touch calibration. The panel client itself
-is not written yet.
+- **Wi-Fi setup:** with no saved network the panel opens an access point named
+  `LEDpanel-xxxx`. Join it with a phone; the setup page opens (or browse to
+  `http://192.168.4.1`), pick the network, enter the password, save. Hold **BOOT** for
+  5 s, or use *Settings → Wi-Fi setup*, to change it later.
+- **Finds the controllers** by mDNS (`_http._tcp`), keeps the ones whose `/api/status`
+  looks like a controller, and remembers them by IP, so they come back at once after a
+  restart. *Search again* in Settings repeats the search.
+- **Dashboard** for one controller at a time, `<` / `>` to switch:
+  - mode (Auto with the active profile, Manual with the knob note, Off with the time
+    left) and the controller's clock and temperature;
+  - one bar per enabled channel (output, with the target marker); in Manual, drag a bar
+    to set that channel;
+  - master slider;
+  - **Auto**, **Manual** (starts from the current level, like the web UI), **Off** and
+    **30 min off** (timed pause, back to Auto by itself).
+- **Settings:** panel name, Wi-Fi and IP, number of controllers, firmware version, search
+  again, calibrate touch, Wi-Fi setup.
+- The backlight dims after a minute without touch; the next touch only wakes it.
 
-Results on the 2-USB revision (one micro-USB, one USB-C, CH340C serial chip):
+Schedules, effects, controller settings, backups and controller updates stay in the
+controllers' web UI.
+
+## Hardware notes (2-USB revision)
 
 | Item | Result |
 |---|---|
-| Display controller | ST7789 (ID register 04 reads 85 85 52) |
-| Colour order / inversion | RGB, inversion **off** |
-| Touch | XPT2046 on its own SPI bus; in landscape the raw axes are swapped (raw y follows screen x). The guided calibration finds this by itself and stores it in NVS. |
+| Display controller | ST7789 (ID register 04 reads 85 85 52), RGB, inversion **off** |
+| Touch | XPT2046 on its own SPI bus; in landscape the raw axes are swapped. The guided calibration (4 crosses, one at a time) finds this and stores it in NVS. |
+| USB | CH340C; it does **not** enter the bootloader by itself (see below) |
 
 ## Build and flash
 
-From this folder, with the board on USB:
-
-```sh
-pio run -t upload --upload-port COM3
-```
-
-This board does not switch to its bootloader by itself over USB. Start the upload with
-endless connection attempts, then put the board in flashing mode by hand: hold **BOOT**,
-tap **RST**, keep holding BOOT about 5 s.
+The first flash is over USB. This board does not switch to its bootloader by itself, so
+start the upload with endless connection attempts, then hold **BOOT**, tap **RST**, and
+keep holding BOOT about 5 s:
 
 ```powershell
 $env:PLATFORMIO_UPLOAD_FLAGS = "--connect-attempts=0"
-pio run -t upload --upload-port COM3
+pio run -e cyd -t upload --upload-port COM3
 ```
 
-## Serial console (115200)
+After that, update over Wi-Fi, no buttons:
 
-| Command | Effect |
+```sh
+pio run -e cyd-ota -t upload --upload-port <panel IP>
+```
+
+The partition table is `min_spiffs.csv` (two 1.9 MB app slots), the same as the
+controllers.
+
+## Code
+
+| File | Role |
 |---|---|
-| `id` | read the display controller ID again |
-| `st` / `ili` | use the ST7789 or ILI9341 driver (saved, reboots) |
-| `inv` | toggle colour inversion |
-| `bgr` | toggle RGB / BGR order (saved, reboots) |
-| `rot N` | rotation 0–3, then recalibrate |
-| `cal` | run the touch calibration again |
-| `draw` | redraw the test pattern |
+| `src/Board.h` | pins, display / touch configuration, colour helper |
+| `src/Touch.*` | guided calibration, raw to screen mapping, drag dropout filter |
+| `src/Net.*` | Wi-Fi, setup portal, mDNS discovery, API polling and commands on their own task, OTA |
+| `src/Ui.*` | screens, redraw-on-change, touch actions, backlight |
+| `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`) |
+
+API use: `GET /api/status` (every 1.5 s for the shown controller, every 15 s for the
+others), `POST /api/mode` and `POST /api/master` with JSON bodies and an
+`X-Requested-With` header, always addressed by IP.
