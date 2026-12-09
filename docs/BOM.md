@@ -75,6 +75,7 @@ For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
 | 4 | M3 brass heat-set insert | Adafruit 4255 (M3 × 4 mm, pack of 50) | [search](https://www.amazon.ca/s?k=M3+heat+set+insert+brass) | in the cover's four corner holes (4.6 mm at the entry); pick an insert made for that hole |
 | 4 | M3 × 6 mm button-head socket screw | not stocked | [assortment](https://www.amazon.ca/dp/B0GHVDC8GD/) (below) | from under the base into the inserts; the heads sit in the 6 mm counterbores |
 | 4 | M2 × 4 mm button-head socket screw | not stocked | (same assortment) | hold the board on the base's bosses (1.8 mm pilot holes: they cut their own thread) |
+| 4 | Neodymium disc magnet, 6 mm × 3 mm | | [search](https://www.amazon.ca/s?k=6mm+x+3mm+neodymium+disc+magnets) | in the four 6.2 mm recesses under the base, to stick the enclosure to a metal surface; a drop of glue holds them |
 
 **Screws:** the simplest way to get both sizes is one button-head screw assortment, such as
 this [1255-piece M2 / M3 / M4 kit](https://www.amazon.ca/dp/B0GHVDC8GD/) from Fgruh. It
@@ -83,7 +84,6 @@ deeper than planned. Before ordering, check the listing includes button-head M2 
 M3 × 6 mm screws: kits vary in the lengths they contain. Digi-Key stocks neither size in a
 button head.
 
-The base also has four 6.2 mm recesses underneath, sized for stick-on rubber feet.
 
 ## Relay (optional)
 
