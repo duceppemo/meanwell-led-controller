@@ -32,7 +32,7 @@ panel can drive every controller on the network.
     **30 min off** (timed pause, back to Auto by itself).
 - **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
   search again, calibrate touch (keeps the old calibration if the new one fails), forget
-  offline, Wi-Fi setup, and **Touch pressure** (Extra light 120, Light 250, Medium 400,
+  offline, Wi-Fi setup, and the **Touch: …** pressure button (Extra light 120, Light 250, Medium 400,
   Firm 650, Extra firm 1000; the label shows the level in use, a tap moves to the next).
   The panel reads the XPT2046 directly for its pressure, z = Z1 + 4095 − Z2, as the
   Arduino XPT2046_Touchscreen library does; LovyanGFX does not drive the touch chip. The

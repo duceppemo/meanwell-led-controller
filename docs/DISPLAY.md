@@ -75,10 +75,10 @@ next touch only wakes it; it does not press anything.
 | **Calibrate touch** | runs the four-cross calibration again; if it fails, the old one stays |
 | **Forget offline** | removes controllers that do not answer (e.g. one that was given away) |
 | **Wi-Fi setup** | tap twice: starts the setup network to choose another Wi-Fi. *Cancel* on that screen (or 10 minutes without anyone connecting) returns to the saved network. Holding the panel's BOOT button for 5 s does the same. |
-| **Touch pressure** | how hard a touch must press to count: Extra light, Light, Medium, Firm, Extra firm. The label shows the level in use; each tap moves to the next one. |
+| **Touch: Medium** | touch pressure, how hard a touch must press to count: Extra light, Light, Medium, Firm, Extra firm. The label shows the level in use; each tap moves to the next one. |
 
-The line above the buttons shows the pressure of your last touch and what the current
-level needs. Press as you normally would and pick the level just below that number. If
+The line above the buttons (*Last touch 520, needs 400*) shows the pressure of your last
+touch and what the current level needs. Press as you normally would and pick the level just below that number. If
 the panel ever reacts without being touched, choose a firmer level.
 
 ## Good to know
@@ -101,5 +101,5 @@ the panel ever reacts without being touched, choose a firmer level.
 | "Looking for controllers" stays | The controllers must be on the same network as the panel. Check they answer in a browser, then *Search again*. |
 | "Not answering" or "not answering" in red | The controller is off or changed network. It comes back by itself; *Forget offline* removes it for good. |
 | Taps land in the wrong place | Settings → *Calibrate touch*. |
-| Touch needs too hard a press, or reacts by itself | Settings → *Touch pressure*. |
+| Touch needs too hard a press, or reacts by itself | Settings → *Touch: …* button. |
 | "Connecting" never ends | Wrong network or password: tap *Wi-Fi setup* twice and enter them again. |

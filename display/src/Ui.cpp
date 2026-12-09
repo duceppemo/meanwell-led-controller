@@ -347,8 +347,8 @@ void settingsInfo() {
   snprintf(l[2], sizeof(l[2]), "Controllers: %d known, %d answering", s_n, online);
   // a message after an action, otherwise the pressure of the last touch against the level
   if (s_msg[0]) snprintf(l[3], sizeof(l[3]), "%s", s_msg);
-  else snprintf(l[3], sizeof(l[3]), "Last touch pressure %d, %s needs %d", touchLastPressure(),
-                touchLevelName(touchLevel()), touchLevelPressure(touchLevel()));
+  else snprintf(l[3], sizeof(l[3]), "Last touch %d, needs %d", touchLastPressure(),
+                touchLevelPressure(touchLevel()));
   for (int i = 0; i < 4; i++) text(24 + i, 6, 38 + i * 20, 308, 18, l[i], i == 3 ? ACC : MUTED, BG);
 }
 
@@ -363,7 +363,7 @@ void settingsFull() {
   button(163, 162, w, h, "Forget offline", B_FORGET);
   wifiButton(8, 200, 100, h);
   // the label shows the level in use; each tap moves to the next one
-  char tp[40]; snprintf(tp, sizeof(tp), "Touch pressure: %s", touchLevelName(touchLevel()));
+  char tp[40]; snprintf(tp, sizeof(tp), "Touch: %s", touchLevelName(touchLevel()));
   button(114, 200, 198, h, tp, B_PRESSURE);
 }
 
