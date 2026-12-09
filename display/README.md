@@ -7,23 +7,29 @@ panel can drive every controller on the network.
 
 ## What it does
 
+- **First boot:** a touch calibration (tap 4 crosses, one at a time; each waits 20 s,
+  3 tries), then Wi-Fi setup. Wi-Fi starts first, so a faulty touch panel cannot stop it.
 - **Wi-Fi setup:** with no saved network the panel opens an access point named
-  `LEDpanel-xxxx`. Join it with a phone; the setup page opens (or browse to
-  `http://192.168.4.1`), pick the network, enter the password, save. Hold **BOOT** for
-  5 s, or use *Settings → Wi-Fi setup*, to change it later.
-- **Finds the controllers** by mDNS (`_http._tcp`), keeps the ones whose `/api/status`
-  looks like a controller, and remembers them by IP, so they come back at once after a
-  restart. *Search again* in Settings repeats the search.
+  `LEDpanel-xxxx`, protected by an 8-digit password shown on the screen. Join it with a
+  phone; the setup page opens (or browse to `http://192.168.4.1`), pick the network, enter
+  the password, save. Later, hold **BOOT** for 5 s or tap *Settings → Wi-Fi setup* twice.
+  *Cancel* (or 10 min without anyone connected) goes back to the saved network.
+- **Finds the controllers** by mDNS (`_http._tcp`) and keeps the ones whose
+  `/api/status` looks like a controller. It remembers them, so they come back at once
+  after a restart, and follows a controller to a new IP address by its hostname.
+  *Search again* repeats the search, *Forget offline* drops the ones that do not answer.
 - **Dashboard** for one controller at a time, `<` / `>` to switch:
   - mode (Auto with the active profile, Manual with the knob note, Off with the time
     left) and the controller's clock and temperature;
-  - one bar per enabled channel (output, with the target marker); in Manual, drag a bar
-    to set that channel;
-  - master slider;
+  - one bar per enabled channel (output, with the target marker), up to three, in the
+    web UI's channel colours; in Manual, drag a bar's knob to set that channel (a tap
+    elsewhere on the bar does nothing unless the finger moves);
+  - master slider, sent when you let go (the controller saves master to flash);
   - **Auto**, **Manual** (starts from the current level, like the web UI), **Off** and
     **30 min off** (timed pause, back to Auto by itself).
-- **Settings:** panel name, Wi-Fi and IP, number of controllers, firmware version, search
-  again, calibrate touch, Wi-Fi setup.
+- **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
+  search again, calibrate touch (keeps the old calibration if the new one fails), forget
+  offline, Wi-Fi setup.
 - The backlight dims after a minute without touch; the next touch only wakes it.
 
 Schedules, effects, controller settings, backups and controller updates stay in the
@@ -67,6 +73,11 @@ controllers.
 | `src/Ui.*` | screens, redraw-on-change, touch actions, backlight |
 | `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`) |
 
-API use: `GET /api/status` (every 1.5 s for the shown controller, every 15 s for the
-others), `POST /api/mode` and `POST /api/master` with JSON bodies and an
-`X-Requested-With` header, always addressed by IP.
+API use: `GET /api/status` every 1.5 s for the shown controller, and one of the others
+every 5 s; `POST /api/mode` (channel drags at most 4 per second) and `POST /api/master`
+(on release) with JSON bodies and an `X-Requested-With` header, always addressed by IP.
+Each command carries the controller it was meant for, so switching controllers never
+redirects it.
+
+Updates over Wi-Fi have no password, like the controllers' own: keep the panel on a
+trusted network.
