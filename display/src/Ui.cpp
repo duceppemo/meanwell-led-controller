@@ -85,12 +85,14 @@ void button(int x, int y, int w, int h, const char* label, uint8_t id, bool acti
 // track with a filled part; a knob when it can be dragged, a marker for the target level
 void bar(int y, float val, float marker, uint16_t col, bool knob) {
   int h = 10;
-  gfx->fillRect(BAR_X - 9, y - 3, BAR_W + 18, h + 6, BG);   // knob and marker reach 3 px above / below
+  // knob (radius 7 around y + 5) and marker cover y - 3 .. y + 13: clear exactly that band,
+  // which stays clear of the label above (ends at y - 3) and the next row (starts at y + 14)
+  gfx->fillRect(BAR_X - 9, y - 3, BAR_W + 18, h + 7, BG);
   gfx->fillRoundRect(BAR_X, y, BAR_W, h, h / 2, LINE);
   int fw = (int)(BAR_W * constrain(val, 0.0f, 100.0f) / 100.0f);
   if (fw > 0) gfx->fillRoundRect(BAR_X, y, max(fw, h), h, h / 2, col);
   if (marker >= 0 && !knob) gfx->fillRect(BAR_X + (int)(BAR_W * constrain(marker, 0.0f, 100.0f) / 100.0f) - 1, y - 3, 2, h + 6, FG);
-  if (knob) { gfx->fillCircle(BAR_X + fw, y + h / 2, 8, FG); gfx->drawCircle(BAR_X + fw, y + h / 2, 8, col); }
+  if (knob) { gfx->fillCircle(BAR_X + fw, y + h / 2, 7, FG); gfx->drawCircle(BAR_X + fw, y + h / 2, 7, col); }
 }
 
 uint16_t modeColour(const char* m) {
