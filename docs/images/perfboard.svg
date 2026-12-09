@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="970" height="837" viewBox="0 0 970 837" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" width="970" height="865" viewBox="0 0 970 865" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
 <title>Perfboard layout, one XIAO ESP32-C3 channel</title>
-<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes (A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal J1 along the bottom edge, driver terminal J2 on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 with its flat face toward the top edge, a Schottky diode D1 after J1 and one insulated wire W1. Solder side: the same board flipped left to right with every wire coloured by net.</desc>
+<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes (A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal J1 (optional) along the bottom edge, two holes J2 for the RJ12 jack wires on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 with its flat face toward the top edge, a Schottky diode D1 after J1 and one insulated wire W1. Solder side: the same board flipped left to right with every wire coloured by net.</desc>
 <defs><style>
   .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
   .t{fill:#1f2328}
@@ -10,9 +10,9 @@
   .lbl{fill:#1f2328;font-size:9.5px;font-weight:600}
   .tiny{fill:#1f2328;font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
 </style></defs>
-<rect width="970" height="837" fill="#f6f8fa" rx="12"/>
+<rect width="970" height="865" fill="#f6f8fa" rx="12"/>
 <text class="t" x="40" y="30" font-weight="600" font-size="16">Perfboard prototype: one XIAO ESP32-C3, one driver</text>
-<text class="s" x="40" y="48">60 × 40 mm board, 20 × 14 holes (A–T, 1–14), M2 mounting holes 56 × 36 mm apart (dashed circle: keep clear for the screw head)</text>
+<text class="s" x="40" y="48">60 × 40 mm board, 20 × 14 holes, M2 mounting holes 56 × 36 mm apart (dashed circle: keep clear for the screw head). Letters as printed on the board, which read from the solder side.</text>
 <text class="t h" x="40" y="70">Component side</text>
 <text class="s" x="40" y="84">parts on top · dashed lines are the wires underneath</text>
 <rect x="40" y="104" width="425.2" height="283.5" rx="4" fill="#e9d7a5" stroke="#b08d3c" stroke-width="1.2"/>
@@ -24,26 +24,26 @@
 <circle cx="54.2" cy="373.3" r="17.0" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>
 <circle cx="451.0" cy="373.3" r="8.5" fill="#f6f8fa" stroke="#8a6d2b" stroke-width="1.2"/>
 <circle cx="451.0" cy="373.3" r="17.0" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>
-<text class="g" x="81.5984251968504" y="115.8" text-anchor="middle">A</text>
-<text class="g" x="99.5984251968504" y="115.8" text-anchor="middle">B</text>
-<text class="g" x="117.5984251968504" y="115.8" text-anchor="middle">C</text>
-<text class="g" x="135.5984251968504" y="115.8" text-anchor="middle">D</text>
-<text class="g" x="153.5984251968504" y="115.8" text-anchor="middle">E</text>
-<text class="g" x="171.5984251968504" y="115.8" text-anchor="middle">F</text>
-<text class="g" x="189.5984251968504" y="115.8" text-anchor="middle">G</text>
-<text class="g" x="207.5984251968504" y="115.8" text-anchor="middle">H</text>
-<text class="g" x="225.5984251968504" y="115.8" text-anchor="middle">I</text>
-<text class="g" x="243.5984251968504" y="115.8" text-anchor="middle">J</text>
-<text class="g" x="261.59842519685037" y="115.8" text-anchor="middle">K</text>
-<text class="g" x="279.59842519685037" y="115.8" text-anchor="middle">L</text>
-<text class="g" x="297.59842519685037" y="115.8" text-anchor="middle">M</text>
-<text class="g" x="315.59842519685037" y="115.8" text-anchor="middle">N</text>
-<text class="g" x="333.59842519685037" y="115.8" text-anchor="middle">O</text>
-<text class="g" x="351.59842519685037" y="115.8" text-anchor="middle">P</text>
-<text class="g" x="369.59842519685037" y="115.8" text-anchor="middle">Q</text>
-<text class="g" x="387.59842519685037" y="115.8" text-anchor="middle">R</text>
-<text class="g" x="405.59842519685037" y="115.8" text-anchor="middle">S</text>
-<text class="g" x="423.59842519685037" y="115.8" text-anchor="middle">T</text>
+<text class="g" x="81.5984251968504" y="115.8" text-anchor="middle">T</text>
+<text class="g" x="99.5984251968504" y="115.8" text-anchor="middle">S</text>
+<text class="g" x="117.5984251968504" y="115.8" text-anchor="middle">R</text>
+<text class="g" x="135.5984251968504" y="115.8" text-anchor="middle">Q</text>
+<text class="g" x="153.5984251968504" y="115.8" text-anchor="middle">P</text>
+<text class="g" x="171.5984251968504" y="115.8" text-anchor="middle">O</text>
+<text class="g" x="189.5984251968504" y="115.8" text-anchor="middle">N</text>
+<text class="g" x="207.5984251968504" y="115.8" text-anchor="middle">M</text>
+<text class="g" x="225.5984251968504" y="115.8" text-anchor="middle">L</text>
+<text class="g" x="243.5984251968504" y="115.8" text-anchor="middle">K</text>
+<text class="g" x="261.59842519685037" y="115.8" text-anchor="middle">J</text>
+<text class="g" x="279.59842519685037" y="115.8" text-anchor="middle">I</text>
+<text class="g" x="297.59842519685037" y="115.8" text-anchor="middle">H</text>
+<text class="g" x="315.59842519685037" y="115.8" text-anchor="middle">G</text>
+<text class="g" x="333.59842519685037" y="115.8" text-anchor="middle">F</text>
+<text class="g" x="351.59842519685037" y="115.8" text-anchor="middle">E</text>
+<text class="g" x="369.59842519685037" y="115.8" text-anchor="middle">D</text>
+<text class="g" x="387.59842519685037" y="115.8" text-anchor="middle">C</text>
+<text class="g" x="405.59842519685037" y="115.8" text-anchor="middle">B</text>
+<text class="g" x="423.59842519685037" y="115.8" text-anchor="middle">A</text>
 <text class="g" x="68.1" y="131.73228346456693" text-anchor="middle">1</text>
 <text class="g" x="68.1" y="149.73228346456693" text-anchor="middle">2</text>
 <text class="g" x="68.1" y="167.73228346456693" text-anchor="middle">3</text>
@@ -462,15 +462,14 @@
 <circle cx="279.59842519685037" cy="340.23228346456693" r="6.5" fill="#d0d7de" stroke="#57606a"/><path d="M275.59842519685037,336.23228346456693 L283.59842519685037,344.23228346456693" stroke="#57606a" stroke-width="1.5"/>
 <rect x="274.09842519685037" y="368.23228346456693" width="11" height="6" rx="1" fill="#1a5c37"/>
 <text class="tiny" x="279.59842519685037" y="357.6922834645669" text-anchor="middle" fill="#ffffff">+5V</text>
-<text class="lbl" x="261.59842519685037" y="320.9322834645669" text-anchor="middle">J1 5 V in</text>
-<rect x="403.79842519685036" y="255.63228346456694" width="51.30000000000001" height="70.20000000000002" rx="3" fill="#3fa266" stroke="#1a7f37" stroke-width="1.2"/>
-<circle cx="428.09842519685037" cy="272.73228346456693" r="6.5" fill="#d0d7de" stroke="#57606a"/><path d="M424.09842519685037,268.73228346456693 L432.09842519685037,276.73228346456693" stroke="#57606a" stroke-width="1.5"/>
-<rect x="447.09842519685037" y="267.23228346456693" width="6" height="11" rx="1" fill="#1a5c37"/>
-<text class="tiny" x="410.99842519685035" y="275.73228346456693" text-anchor="middle" fill="#ffffff">DIM+</text>
-<circle cx="428.09842519685037" cy="308.73228346456693" r="6.5" fill="#d0d7de" stroke="#57606a"/><path d="M424.09842519685037,304.73228346456693 L432.09842519685037,312.73228346456693" stroke="#57606a" stroke-width="1.5"/>
-<rect x="447.09842519685037" y="303.23228346456693" width="6" height="11" rx="1" fill="#1a5c37"/>
-<text class="tiny" x="410.99842519685035" y="311.73228346456693" text-anchor="middle" fill="#ffffff">DIM−</text>
-<text class="lbl" x="451.09842519685037" y="250.63228346456694" text-anchor="end">J2 driver</text>
+<text class="lbl" x="261.59842519685037" y="320.9322834645669" text-anchor="middle">J1 5 V in (optional)</text>
+<path d="M423.59842519685037,272.73228346456693 C437.59842519685037,272.73228346456693 441.59842519685037,278.73228346456693 457.59842519685037,278.73228346456693" fill="none" stroke="#8250df" stroke-width="3" stroke-linecap="round"/>
+<circle cx="423.59842519685037" cy="272.73228346456693" r="3.4" fill="#afb8c1" stroke="#57606a"/>
+<text class="tiny" x="417.59842519685037" y="275.73228346456693" text-anchor="end">DIM+</text>
+<path d="M423.59842519685037,308.73228346456693 C437.59842519685037,308.73228346456693 441.59842519685037,314.73228346456693 457.59842519685037,314.73228346456693" fill="none" stroke="#1f2328" stroke-width="3" stroke-linecap="round"/>
+<circle cx="423.59842519685037" cy="308.73228346456693" r="3.4" fill="#afb8c1" stroke="#57606a"/>
+<text class="tiny" x="417.59842519685037" y="311.73228346456693" text-anchor="end">DIM−</text>
+<text class="lbl" x="427.59842519685037" y="262.73228346456693" text-anchor="middle">J2 to RJ12</text>
 <text class="t h" x="505.1968503937008" y="70">Solder side (board flipped left to right)</text>
 <text class="s" x="505.1968503937008" y="84">wires and solder joints · build from this view</text>
 <rect x="505.1968503937008" y="104" width="425.2" height="283.5" rx="4" fill="#e9d7a5" stroke="#b08d3c" stroke-width="1.2"/>
@@ -482,26 +481,26 @@
 <circle cx="916.2" cy="373.3" r="17.0" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>
 <circle cx="519.4" cy="373.3" r="8.5" fill="#f6f8fa" stroke="#8a6d2b" stroke-width="1.2"/>
 <circle cx="519.4" cy="373.3" r="17.0" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>
-<text class="g" x="888.7952755905512" y="115.8" text-anchor="middle">A</text>
-<text class="g" x="870.7952755905512" y="115.8" text-anchor="middle">B</text>
-<text class="g" x="852.7952755905512" y="115.8" text-anchor="middle">C</text>
-<text class="g" x="834.7952755905512" y="115.8" text-anchor="middle">D</text>
-<text class="g" x="816.7952755905512" y="115.8" text-anchor="middle">E</text>
-<text class="g" x="798.7952755905512" y="115.8" text-anchor="middle">F</text>
-<text class="g" x="780.7952755905512" y="115.8" text-anchor="middle">G</text>
-<text class="g" x="762.7952755905512" y="115.8" text-anchor="middle">H</text>
-<text class="g" x="744.7952755905512" y="115.8" text-anchor="middle">I</text>
-<text class="g" x="726.7952755905512" y="115.8" text-anchor="middle">J</text>
-<text class="g" x="708.7952755905512" y="115.8" text-anchor="middle">K</text>
-<text class="g" x="690.7952755905512" y="115.8" text-anchor="middle">L</text>
-<text class="g" x="672.7952755905512" y="115.8" text-anchor="middle">M</text>
-<text class="g" x="654.7952755905512" y="115.8" text-anchor="middle">N</text>
-<text class="g" x="636.7952755905512" y="115.8" text-anchor="middle">O</text>
-<text class="g" x="618.7952755905512" y="115.8" text-anchor="middle">P</text>
-<text class="g" x="600.7952755905512" y="115.8" text-anchor="middle">Q</text>
-<text class="g" x="582.7952755905512" y="115.8" text-anchor="middle">R</text>
-<text class="g" x="564.7952755905512" y="115.8" text-anchor="middle">S</text>
-<text class="g" x="546.7952755905512" y="115.8" text-anchor="middle">T</text>
+<text class="g" x="888.7952755905512" y="115.8" text-anchor="middle">T</text>
+<text class="g" x="870.7952755905512" y="115.8" text-anchor="middle">S</text>
+<text class="g" x="852.7952755905512" y="115.8" text-anchor="middle">R</text>
+<text class="g" x="834.7952755905512" y="115.8" text-anchor="middle">Q</text>
+<text class="g" x="816.7952755905512" y="115.8" text-anchor="middle">P</text>
+<text class="g" x="798.7952755905512" y="115.8" text-anchor="middle">O</text>
+<text class="g" x="780.7952755905512" y="115.8" text-anchor="middle">N</text>
+<text class="g" x="762.7952755905512" y="115.8" text-anchor="middle">M</text>
+<text class="g" x="744.7952755905512" y="115.8" text-anchor="middle">L</text>
+<text class="g" x="726.7952755905512" y="115.8" text-anchor="middle">K</text>
+<text class="g" x="708.7952755905512" y="115.8" text-anchor="middle">J</text>
+<text class="g" x="690.7952755905512" y="115.8" text-anchor="middle">I</text>
+<text class="g" x="672.7952755905512" y="115.8" text-anchor="middle">H</text>
+<text class="g" x="654.7952755905512" y="115.8" text-anchor="middle">G</text>
+<text class="g" x="636.7952755905512" y="115.8" text-anchor="middle">F</text>
+<text class="g" x="618.7952755905512" y="115.8" text-anchor="middle">E</text>
+<text class="g" x="600.7952755905512" y="115.8" text-anchor="middle">D</text>
+<text class="g" x="582.7952755905512" y="115.8" text-anchor="middle">C</text>
+<text class="g" x="564.7952755905512" y="115.8" text-anchor="middle">B</text>
+<text class="g" x="546.7952755905512" y="115.8" text-anchor="middle">A</text>
 <text class="g" x="533.3" y="131.73228346456693" text-anchor="middle">1</text>
 <text class="g" x="533.3" y="149.73228346456693" text-anchor="middle">2</text>
 <text class="g" x="533.3" y="167.73228346456693" text-anchor="middle">3</text>
@@ -897,7 +896,7 @@
 <path d="M665,409 L683,409" stroke="#1a7f37" stroke-width="5" stroke-linecap="round"/>
 <text class="s" x="689" y="413">knob D2–D4</text>
 <text class="s" x="40" y="431">Grey joints on the XIAO are unused pins: solder the header pin but run no wire to it. Resistor and diode bodies and the XIAO bridge over the wires below them.</text>
-<rect class="box" x="40" y="457" width="435.0" height="350" rx="8"/>
+<rect class="box" x="40" y="457" width="435.0" height="378" rx="8"/>
 <text class="t h" x="56" y="481">Parts</text>
 <text class="t" x="56" y="503" font-size="12" font-weight="600">U1</text>
 <text class="t" x="92" y="503" font-size="12">Seeed XIAO ESP32-C3, on 2 × 1×7 female headers</text>
@@ -911,12 +910,12 @@
 <text class="t" x="92" y="608" font-size="12">10 kΩ ¼ W, base to 3.3 V (light off at boot)</text>
 <text class="t" x="56" y="629" font-size="12" font-weight="600">R3</text>
 <text class="t" x="92" y="629" font-size="12">4.7 kΩ ¼ W, 1-Wire pull-up</text>
-<text class="t" x="56" y="650" font-size="12" font-weight="600">D1</text>
-<text class="t" x="92" y="650" font-size="12">1N5819 Schottky, band toward the left (XIAO)</text>
+<text class="t" x="56" y="650" font-size="12" font-weight="600">J2</text>
+<text class="t" x="92" y="650" font-size="12">two holes: wires from the RJ12 panel jack (DIM+ / DIM−)</text>
 <text class="t" x="56" y="671" font-size="12" font-weight="600">J1</text>
-<text class="t" x="92" y="671" font-size="12">2-way screw terminal 5.08 mm, 5 V supply</text>
-<text class="t" x="56" y="692" font-size="12" font-weight="600">J2</text>
-<text class="t" x="92" y="692" font-size="12">2-way screw terminal 5.08 mm, to DIM+ / DIM−</text>
+<text class="t" x="92" y="671" font-size="12">optional: 5.08 mm terminal, only to wire 5 V in</text>
+<text class="t" x="56" y="692" font-size="12" font-weight="600">D1</text>
+<text class="t" x="92" y="692" font-size="12">optional with J1: 1N5819, band toward the left</text>
 <text class="t" x="56" y="713" font-size="12" font-weight="600">J3</text>
 <text class="t" x="92" y="713" font-size="12">1×3 pin header, DS18B20 (GND · DQ · VDD)</text>
 <text class="t" x="56" y="734" font-size="12" font-weight="600">J4</text>
@@ -924,8 +923,9 @@
 <text class="t" x="56" y="755" font-size="12" font-weight="600">W1</text>
 <text class="t" x="92" y="755" font-size="12">insulated wire on top, 3.3 V to J4 +</text>
 <text class="t" x="92" y="776" font-size="12">60 × 40 mm perfboard, 20 × 14 holes; tinned wire</text>
-<text class="t" x="92" y="797" font-size="12">4 × M2 × 4 mm screws to the enclosure base</text>
-<rect class="box" x="495.0" y="457" width="435.0" height="350" rx="8"/>
+<text class="t" x="92" y="797" font-size="12">XIAO in columns L and R (USB lines up with the enclosure)</text>
+<text class="t" x="92" y="818" font-size="12">4 × M2 × 4 mm screws to the enclosure base</text>
+<rect class="box" x="495.0" y="457" width="435.0" height="378" rx="8"/>
 <text class="t h" x="511.0" y="481">Build and check</text>
 <text class="t" x="511.0" y="503" font-size="12" font-weight="600">1</text>
 <text class="t" x="529.0" y="503" font-size="12">Solder the two female headers first and plug the XIAO</text>
@@ -935,17 +935,18 @@
 <text class="t" x="529.0" y="566" font-size="12">mirrored, so J4 is on the right when the board is flipped.</text>
 <text class="t" x="529.0" y="587" font-size="12">Keep the dashed circles round the mounting holes clear.</text>
 <text class="t" x="511.0" y="608" font-size="12" font-weight="600">3</text>
-<text class="t" x="529.0" y="608" font-size="12">Fit W1, R1–R3, D1, Q1, the headers and terminals.</text>
+<text class="t" x="529.0" y="608" font-size="12">Fit W1, R1–R3, Q1, the headers (and J1 + D1 if wanted).</text>
 <text class="t" x="511.0" y="629" font-size="12" font-weight="600">4</text>
 <text class="t" x="529.0" y="629" font-size="12">Before plugging in the XIAO, check with a meter:</text>
 <text class="t" x="529.0" y="650" font-size="12">no short between 5 V, 3.3 V and GND, and none between</text>
 <text class="t" x="529.0" y="671" font-size="12">neighbouring wires. J2 DIM+ to DIM− should read open.</text>
 <text class="t" x="511.0" y="692" font-size="12" font-weight="600">5</text>
-<text class="t" x="529.0" y="692" font-size="12">Power from J1 or USB-C; D1 makes both at once safe.</text>
+<text class="t" x="529.0" y="692" font-size="12">Power: 5 V USB supply into the XIAO through the back wall.</text>
 <text class="t" x="511.0" y="713" font-size="12" font-weight="600">6</text>
-<text class="t" x="529.0" y="713" font-size="12">J2: DIM+ to DIM+, DIM− to DIM−. Never the LED output.</text>
-<text class="t" x="511.0" y="734" font-size="12" font-weight="600">7</text>
-<text class="t" x="529.0" y="734" font-size="12">Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).</text>
-<text class="t" x="529.0" y="755" font-size="12">J4 + feeds a KY-040 module; a bare encoder leaves it free.</text>
-<text class="t" x="529.0" y="776" font-size="12">Relay: D7 is free; wire a module to it by hand if needed.</text>
+<text class="t" x="529.0" y="713" font-size="12">J2: RJ12 wires. Phone cables are often reversed, so check</text>
+<text class="t" x="529.0" y="734" font-size="12">with a meter which far-end pin is DIM+. Never the LED output.</text>
+<text class="t" x="511.0" y="755" font-size="12" font-weight="600">7</text>
+<text class="t" x="529.0" y="755" font-size="12">Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).</text>
+<text class="t" x="529.0" y="776" font-size="12">J4 + feeds a KY-040 module; a bare encoder leaves it free.</text>
+<text class="t" x="529.0" y="797" font-size="12">Relay: D7 is free; wire a module to it by hand if needed.</text>
 </svg>

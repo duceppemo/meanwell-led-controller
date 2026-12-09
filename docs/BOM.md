@@ -21,12 +21,14 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | 1-Wire pull-up; only with the temperature sensor |
-| D1 | 1 | Schottky diode 1N5819, 40 V 1 A | onsemi 1N5819RLG | 1N5819RLGOSCT-ND | [search](https://www.amazon.ca/s?k=1N5819+schottky+diode) | band toward the left (the XIAO) |
-| J1, J2 | 2 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | J1: 5 V in (bottom edge), J2: DIM+ / DIM− (right edge) |
+| J2 | 1 | RJ12 (6P6C) panel-mount jack with wire leads, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+6P6C+panel+mount+jack) | in the enclosure's 15 × 20 mm right-wall opening; two of its wires solder into the J2 holes (DIM+ / DIM−) |
+| D1 | 1 | Schottky diode 1N5819, 40 V 1 A (optional) | onsemi 1N5819RLG | 1N5819RLGOSCT-ND | [search](https://www.amazon.ca/s?k=1N5819+schottky+diode) | only with J1; band toward the left (the XIAO) |
+| J1 | 1 | Screw terminal, 2 positions, 5.08 mm (optional) | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | only to wire 5 V in instead of using USB-C |
 | J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
 | PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [search](https://www.amazon.ca/s?k=4x6cm+double+sided+prototype+pcb) | fits the enclosure's M2 bosses |
-| PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=5V+3A+USB-C+power+supply) | not normally stocked at Digi-Key; any 5 V ≥ 1 A supply on J1 or USB-C works |
+| PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=Raspberry+Pi+USB-C+power+supply) | plugs into the XIAO's USB-C through the enclosure's back wall; not normally stocked at Digi-Key |
+| (cable) | 1 | RJ12 (6P6C) cable to the driver | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+6P6C+cable) | phone cables are often reversed end to end: check which far-end pin is DIM+ |
 
 The earlier, larger layout had an optional 100 µF capacitor C1. The 60 × 40 mm layout
 leaves it out: the XIAO has its own supply capacitors.

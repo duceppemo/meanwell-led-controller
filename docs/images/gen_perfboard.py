@@ -5,8 +5,9 @@ component side and solder side, with a netlist check.
 Usage: python gen_perfboard.py docs/images/perfboard.svg
 
 Holes are (column, row) from the top-left of the component side. Columns are lettered
-A-T and rows numbered 1-14 in the drawing. The solder side is the same board flipped
-left to right, so it is drawn mirrored.
+as printed on the board, which reads from the solder side: T..A from left to right on the
+component side, A..T on the solder side. Rows are numbered 1-14 from the USB edge. The
+solder side is the same board flipped left to right, so it is drawn mirrored.
 """
 import sys
 from xml.sax.saxutils import escape
@@ -70,7 +71,7 @@ PARTS = {
     'Q1': [((15, 6), 'GND', 'E'), ((16, 6), 'BASE', 'B'), ((17, 6), 'DIM+', 'C')],
     'J1': [((9, 12), 'GND', 'GND'), ((11, 12), 'VIN', '+5V')],
     'D1': [((14, 10), 'VIN', 'A'), ((10, 10), '5V', 'K')],   # band (cathode) toward the left
-    'J2': [((19, 8), 'DIM+', 'DIM+'), ((19, 10), 'GND', 'DIM−')],
+    'J2': [((19, 8), 'DIM+', 'DIM+'), ((19, 10), 'GND', 'DIM−')],   # wires to the RJ12 panel jack
 }
 
 
@@ -140,6 +141,10 @@ MY = (MOUNT_INSET - MARGIN_Y) / PITCH
 MOUNTS = [(MX, MY), (COLS - 1 - MX, MY), (MX, ROWS - 1 - MY), (COLS - 1 - MX, ROWS - 1 - MY)]
 
 
+def letter(c):   # as printed on the board: A is the right-most column seen from the parts side
+    return chr(65 + COLS - 1 - c)
+
+
 def xy(view, c, r):
     ox, oy = TOP if view == 'top' else BOT
     cc = c if view == 'top' else COLS - 1 - c
@@ -157,7 +162,7 @@ def board(view, title, sub):
         w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{2.4 * MM:.1f}" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>')
     for c in range(COLS):
         x, y = xy(view, c, 0)
-        w(f'<text class="g" x="{x}" y="{y - 0.72 * P:.1f}" text-anchor="middle">{chr(65 + c)}</text>')
+        w(f'<text class="g" x="{x}" y="{y - 0.72 * P:.1f}" text-anchor="middle">{letter(c)}</text>')
     for r in range(ROWS):
         x, y = xy(view, -0.75 if view == 'top' else COLS - 0.25, r)
         w(f'<text class="g" x="{x:.1f}" y="{y + 3}" text-anchor="middle">{r + 1}</text>')
@@ -316,8 +321,16 @@ def component_side():
     for x in (xk, xa):
         w(f'<circle cx="{x}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
     w(f'<text class="lbl" x="{(xk + xa) / 2}" y="{y - 9}" text-anchor="middle">D1</text>')
-    terminal('J1', 'J1 5 V in')
-    terminal('J2', 'J2 driver')
+    terminal('J1', 'J1 5 V in (optional)')
+    # J2: two holes for the wires from the RJ12 panel jack in the enclosure's right wall
+    for (c, r), _, l in PARTS['J2']:
+        x, y = xy('top', c, r)
+        w(f'<path d="M{x},{y} C{x + 14},{y} {x + 18},{y + 6} {x + 34},{y + 6}" fill="none" '
+          f'stroke="{"#8250df" if l == "DIM+" else "#1f2328"}" stroke-width="3" stroke-linecap="round"/>')
+        w(f'<circle cx="{x}" cy="{y}" r="3.4" fill="#afb8c1" stroke="#57606a"/>')
+        w(f'<text class="tiny" x="{x - 6}" y="{y + 3}" text-anchor="end">{escape(l)}</text>')
+    x, y = xy('top', 19, 8)
+    w(f'<text class="lbl" x="{x + 4}" y="{y - 10}" text-anchor="middle">J2 to RJ12</text>')
 
 
 def solder_side():
@@ -352,7 +365,7 @@ def solder_side():
 
 W = int(BX_BOT + BW + 40)
 CARD_Y = int(BY + BH + 70)
-CARD_H = 350
+CARD_H = 378
 H = CARD_Y + CARD_H + 30
 CARD_W = (W - 80 - 20) / 2
 w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
@@ -361,7 +374,7 @@ w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
 w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes '
   '(A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
   'top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal '
-  'J1 along the bottom edge, driver terminal J2 on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
+  'J1 (optional) along the bottom edge, two holes J2 for the RJ12 jack wires on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
   'with its flat face toward the top edge, a Schottky diode D1 after J1 and one insulated wire W1. Solder side: the '
   'same board flipped left to right with every wire coloured by net.</desc>')
 w('''<defs><style>
@@ -375,8 +388,8 @@ w('''<defs><style>
 </style></defs>''')
 w(f'<rect width="{W}" height="{H}" fill="#f6f8fa" rx="12"/>')
 w('<text class="t" x="40" y="30" font-weight="600" font-size="16">Perfboard prototype: one XIAO ESP32-C3, one driver</text>')
-w('<text class="s" x="40" y="48">60 × 40 mm board, 20 × 14 holes (A–T, 1–14), M2 mounting holes 56 × 36 mm apart '
-  '(dashed circle: keep clear for the screw head)</text>')
+w('<text class="s" x="40" y="48">60 × 40 mm board, 20 × 14 holes, M2 mounting holes 56 × 36 mm apart (dashed circle: '
+  'keep clear for the screw head). Letters as printed on the board, which read from the solder side.</text>')
 
 component_side()
 solder_side()
@@ -404,13 +417,14 @@ rows = [
     ('R1', '1 kΩ ¼ W, PWM to base'),
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
     ('R3', '4.7 kΩ ¼ W, 1-Wire pull-up'),
-    ('D1', '1N5819 Schottky, band toward the left (XIAO)'),
-    ('J1', '2-way screw terminal 5.08 mm, 5 V supply'),
-    ('J2', '2-way screw terminal 5.08 mm, to DIM+ / DIM−'),
+    ('J2', 'two holes: wires from the RJ12 panel jack (DIM+ / DIM−)'),
+    ('J1', 'optional: 5.08 mm terminal, only to wire 5 V in'),
+    ('D1', 'optional with J1: 1N5819, band toward the left'),
     ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
     ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
     ('W1', 'insulated wire on top, 3.3 V to J4 +'),
     ('', '60 × 40 mm perfboard, 20 × 14 holes; tinned wire'),
+    ('', 'XIAO in columns L and R (USB lines up with the enclosure)'),
     ('', '4 × M2 × 4 mm screws to the enclosure base'),
 ]
 y = cy + 46
@@ -430,12 +444,13 @@ steps = [
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
     ('', 'Keep the dashed circles round the mounting holes clear.'),
-    ('3', 'Fit W1, R1–R3, D1, Q1, the headers and terminals.'),
+    ('3', 'Fit W1, R1–R3, Q1, the headers (and J1 + D1 if wanted).'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
     ('', 'no short between 5 V, 3.3 V and GND, and none between'),
     ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
-    ('5', 'Power from J1 or USB-C; D1 makes both at once safe.'),
-    ('6', 'J2: DIM+ to DIM+, DIM− to DIM−. Never the LED output.'),
+    ('5', 'Power: 5 V USB supply into the XIAO through the back wall.'),
+    ('6', 'J2: RJ12 wires. Phone cables are often reversed, so check'),
+    ('', 'with a meter which far-end pin is DIM+. Never the LED output.'),
     ('7', 'Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).'),
     ('', 'J4 + feeds a KY-040 module; a bare encoder leaves it free.'),
     ('', 'Relay: D7 is free; wire a module to it by hand if needed.'),
