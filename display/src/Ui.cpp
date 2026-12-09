@@ -45,8 +45,8 @@ Hold s_holdCh[MAX_CH], s_holdMaster;
 struct Hit { int16_t x, y, w, h; uint8_t id; };
 Hit s_hits[24]; int s_nHits = 0;
 bool s_down = false, s_swallow = false;
-uint8_t s_pressId = 0; int s_pressX = 0;
-int s_dragId = 0; bool s_dragActive = false;
+uint8_t s_pressId = 0;
+int s_dragId = 0, s_dragOffset = 0; bool s_dragActive = false;
 float s_dragVal = 0, s_dragSent = -1; uint32_t s_dragSentAt = 0;
 uint32_t s_lastTouch = 0; bool s_dimmed = false;
 
@@ -397,13 +397,16 @@ void cancelDrag() { s_dragId = 0; s_dragActive = false; s_changed = true; }
 void sendDrag(bool final) {
   const Controller* c = cur();
   if (!c || !c->st.valid) return;
+  // s_dragSent starts at the knob's value: touching the knob without moving it sends nothing
+  if ((int)s_dragVal == (int)s_dragSent) return;
   if (s_dragId == SL_MASTER) {
     if (!final) return;
+    s_dragSent = s_dragVal;
     netSetMaster(c->ip, s_dragVal);
     s_holdMaster = { s_dragVal, millis() + 3000 };
     return;
   }
-  if (!final && (millis() - s_dragSentAt < 250 || (int)s_dragVal == (int)s_dragSent)) return;
+  if (!final && millis() - s_dragSentAt < 250) return;
   s_dragSentAt = millis(); s_dragSent = s_dragVal;
   int idx = s_rows[s_dragId - SL_CH];
   s_holdCh[idx] = { s_dragVal, millis() + 3000 };
@@ -458,22 +461,20 @@ void handleTouch() {
   if (p && !s_down) {
     s_down = true;
     if (s_dimmed) { s_swallow = true; return; }   // the first touch only wakes the screen
-    s_pressId = hitAt(x, y); s_pressX = x;
-    if (s_scr == S_DASH && sliderAllowed(s_pressId)) {
-      // grab the knob at once; elsewhere on the bar a drag starts only after real movement,
-      // so a tap near a bar never changes a level
-      s_dragId = s_pressId;
-      s_dragActive = abs(x - knobX(s_dragId)) <= 22;
-      if (s_dragActive) { s_dragVal = sliderValue(x); s_dragSent = -1; s_changed = true; }
+    s_pressId = hitAt(x, y);
+    // a slider moves only when the press starts on its knob; a tap anywhere else on the
+    // bar does nothing. The knob keeps its offset from the finger, so it does not jump
+    // to the finger either.
+    if (s_scr == S_DASH && sliderAllowed(s_pressId) && abs(x - knobX(s_pressId)) <= 24) {
+      s_dragId = s_pressId; s_dragActive = true;
+      s_dragOffset = knobX(s_dragId) - x;
+      s_dragVal = sliderValue(knobX(s_dragId)); s_dragSent = s_dragVal;
+      s_changed = true;
     }
   } else if (p && s_down) {
     if (s_swallow || !s_dragId) return;
     if (!sliderAllowed(s_dragId)) { cancelDrag(); return; }   // e.g. the mode left Manual mid-drag
-    if (!s_dragActive) {
-      if (abs(x - s_pressX) < 9) return;
-      s_dragActive = true; s_dragSent = -1;
-    }
-    float v = sliderValue(x);
+    float v = sliderValue(x + s_dragOffset);
     if ((int)v != (int)s_dragVal) { s_dragVal = v; s_changed = true; sendDrag(false); }
   } else if (!p && s_down) {
     s_down = false;

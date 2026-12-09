@@ -22,8 +22,8 @@ panel can drive every controller on the network.
   - mode (Auto with the active profile, Manual with the knob note, Off with the time
     left) and the controller's clock and temperature;
   - one bar per enabled channel (output, with the target marker), up to three, in the
-    web UI's channel colours; in Manual, drag a bar's knob to set that channel (a tap
-    elsewhere on the bar does nothing unless the finger moves);
+    web UI's channel colours; in Manual, drag a bar's white knob to set that channel (a
+    press elsewhere on the bar does nothing);
   - master slider, sent when you let go (the controller saves master to flash);
   - **Auto**, **Manual** (starts from the current level, like the web UI), **Off** and
     **30 min off** (timed pause, back to Auto by itself).
@@ -68,7 +68,7 @@ controllers.
 | File | Role |
 |---|---|
 | `src/Board.h` | pins, display / touch configuration, colour helper |
-| `src/Touch.*` | guided calibration, raw to screen mapping, drag dropout filter |
+| `src/Touch.*` | guided calibration, raw to screen mapping; a touch counts after 60 ms and its position is the median of settled readings, leaving out the skewed press and lift edges |
 | `src/Net.*` | Wi-Fi, setup portal, mDNS discovery, API polling and commands on their own task, OTA |
 | `src/Ui.*` | screens, redraw-on-change, touch actions, backlight |
 | `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`) |

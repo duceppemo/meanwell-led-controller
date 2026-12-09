@@ -128,20 +128,44 @@ bool touchBegin() {
 
 bool touchCalibrated() { return s_cal.valid; }
 
+// A resistive panel reads skewed while the finger presses down and while it lifts, often
+// by many pixels. So a touch only counts once it has lasted PRESS_MS, and the position
+// reported is the median of the readings between LAG_MS and LAG_MS + WIN_MS old: the
+// pressing edge is over by then, and the lifting edge (the last LAG_MS) is never used.
+static const uint32_t PRESS_MS = 60, LAG_MS = 25, WIN_MS = 35, RELEASE_MS = 60;
+
+static int median(int* v, int n) {
+  for (int i = 1; i < n; i++) { int k = v[i], j = i - 1; while (j >= 0 && v[j] > k) { v[j + 1] = v[j]; j--; } v[j + 1] = k; }
+  return v[n / 2];
+}
+
 bool touchRead(int& x, int& y) {
+  struct Sample { uint32_t t; int16_t x, y; };
+  static Sample hist[24]; static int hn = 0;
   static int lx = 0, ly = 0;
-  static uint32_t lastSeen = 0;
+  static uint32_t firstSeen = 0, lastSeen = 0;
   static bool down = false;
+  uint32_t now = millis();
   lgfx::touch_point_t tp;
   if (s_cal.valid && gfx->getTouchRaw(&tp, 1)) {
     int W = gfx->width(), H = gfx->height();
     int32_t ax = s_cal.swap ? tp.y : tp.x, ay = s_cal.swap ? tp.x : tp.y;
-    lx = CAL_M + (int)((int64_t)(ax - s_cal.x0) * (W - 1 - 2 * CAL_M) / (s_cal.x1 - s_cal.x0));
-    ly = CAL_M + (int)((int64_t)(ay - s_cal.y0) * (H - 1 - 2 * CAL_M) / (s_cal.y1 - s_cal.y0));
-    lx = constrain(lx, 0, W - 1); ly = constrain(ly, 0, H - 1);
-    lastSeen = millis(); down = true;
-  } else if (down && millis() - lastSeen > 60) {
-    down = false;   // released: resistive panels drop out for a few ms while dragging
+    int mx = CAL_M + (int)((int64_t)(ax - s_cal.x0) * (W - 1 - 2 * CAL_M) / (s_cal.x1 - s_cal.x0));
+    int my = CAL_M + (int)((int64_t)(ay - s_cal.y0) * (H - 1 - 2 * CAL_M) / (s_cal.y1 - s_cal.y0));
+    if (!lastSeen || now - lastSeen > RELEASE_MS) { hn = 0; firstSeen = now; }   // a new touch
+    hist[hn % 24] = { now, (int16_t)constrain(mx, 0, W - 1), (int16_t)constrain(my, 0, H - 1) };
+    hn++;
+    lastSeen = now;
+    if (now - firstSeen >= PRESS_MS) {
+      int xs[24], ys[24], n = 0;
+      for (int k = hn - 1; k >= 0 && k >= hn - 24; k--) {
+        uint32_t age = now - hist[k % 24].t;
+        if (age >= LAG_MS && age < LAG_MS + WIN_MS) { xs[n] = hist[k % 24].x; ys[n] = hist[k % 24].y; n++; }
+      }
+      if (n) { lx = median(xs, n); ly = median(ys, n); down = true; }
+    }
+  } else if (down && now - lastSeen > RELEASE_MS) {
+    down = false;   // released (short dropouts while dragging are bridged)
   }
   x = lx; y = ly;
   return down;
