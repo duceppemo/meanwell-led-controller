@@ -29,9 +29,11 @@ panel can drive every controller on the network.
     **30 min off** (timed pause, back to Auto by itself).
 - **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
   search again, calibrate touch (keeps the old calibration if the new one fails), forget
-  offline, Wi-Fi setup, and touch sensitivity: **light** (default: any touch with valid
-  readings counts) or **firm** (the touch controller's pen-detect line must switch too,
-  which needs a harder press; use it if the panel ever reacts by itself).
+  offline, Wi-Fi setup, and **Light touch** / **Firm touch** (the lit one is active).
+  Light (default) accepts any touch with valid readings; Firm also needs the touch
+  controller's pen-detect line, a slightly harder press, and is the choice if the panel
+  ever reacts by itself. The difference is small: a resistive screen only senses a touch
+  once its top film is pressed against the layer below.
 - The backlight dims after a minute without touch; the next touch only wakes it.
 
 Schedules, effects, controller settings, backups and controller updates stay in the

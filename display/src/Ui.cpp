@@ -22,7 +22,7 @@ using Datum = lgfx::textdatum_t;
 
 enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS };
 enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL,
-                 B_WIFI, B_FORGET, B_CANCEL, B_TOUCH, SL_MASTER = 40, SL_CH = 50 };
+                 B_WIFI, B_FORGET, B_CANCEL, B_LIGHT, B_FIRM, SL_MASTER = 40, SL_CH = 50 };
 
 Screen s_scr = S_NONE;
 bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
@@ -358,8 +358,10 @@ void settingsFull() {
   button(163, 124, w, h, "Search again", B_RESCAN);
   button(8, 162, w, h, "Calibrate touch", B_CAL);
   button(163, 162, w, h, "Forget offline", B_FORGET);
-  wifiButton(8, 200, w, h);
-  button(163, 200, w, h, touchLight() ? "Touch: light" : "Touch: firm", B_TOUCH);
+  wifiButton(8, 200, 120, h);
+  // touch sensitivity: two choices, the active one lit, like the mode buttons
+  button(134, 200, 88, h, "Light touch", B_LIGHT, touchLight(), ACC2);
+  button(226, 200, 86, h, "Firm touch", B_FIRM, !touchLight(), ACC2);
 }
 
 void drawFull() {
@@ -440,10 +442,10 @@ void action(uint8_t id) {
       } else { s_wifiArmUntil = millis() + 4000; s_full = true; }
       break;
     case B_CANCEL: ESP.restart(); break;   // the saved Wi-Fi details are still there
-    case B_TOUCH:
-      touchSetLight(!touchLight());
-      snprintf(s_msg, sizeof(s_msg), touchLight() ? "Light touch. Use firm if it acts alone."
-                                                  : "Firm touch: press a little harder.");
+    case B_LIGHT:
+    case B_FIRM:
+      touchSetLight(id == B_LIGHT);
+      snprintf(s_msg, sizeof(s_msg), id == B_LIGHT ? "Light touch selected" : "Firm touch selected");
       s_full = true;
       break;
     case B_AUTO: if (live) netSetMode(c->ip, "auto"); break;
