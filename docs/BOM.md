@@ -22,7 +22,7 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | 1-Wire pull-up; only with the temperature sensor |
 | J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back of the right edge, for the RJ12 jack's DIM+ / DIM− wires |
-| (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+keystone+jack) | in the enclosure's 15 × 20 mm right-wall opening |
+| (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+keystone+jack) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
 | PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [search](https://www.amazon.ca/s?k=4x6cm+double+sided+prototype+pcb) | fits the enclosure's M2 bosses |

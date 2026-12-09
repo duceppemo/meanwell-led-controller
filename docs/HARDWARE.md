@@ -164,10 +164,12 @@ its USB-C up with the opening in the enclosure's back wall.
   USB-C through the back wall. There is no screw terminal for power: the board is 4.6 mm
   above the enclosure floor, and a terminal would hit the encoder behind the front wall.
 - **Driver:** the dimming pair leaves through an RJ12 (6P6C) keystone jack in the right
-  wall. Two of its wires go to the screw terminal J2 (DIM+ toward the back, DIM−). J2
-  sits at the back of the right edge, clear of the keystone's body. Telephone cables are often
-  reversed end to end (pin 1 to pin 6), so before connecting the driver, check with a
-  meter which pin at the far end is DIM+ (the collector of Q1) and which is DIM− (GND).
+  wall, on its pins 2 and 5 (one pair): **pin 2 is DIM+** and **pin 5 is DIM−**. Those two
+  wires go to the screw terminal J2 (DIM+ toward the back, DIM−). J2 sits at the back of
+  the right edge, clear of the keystone's body. At the driver end, wire the same pins.
+  Telephone cables are often reversed end to end (pin 1 to pin 6, so 2 to 5), which swaps
+  DIM+ and DIM−: before connecting the driver, check with a meter which pin at the far end
+  is DIM+ (the collector of Q1) and which is DIM− (GND).
 - **Keep-out zones:** the RJ12 keystone's body sits only about 2 mm above the board over
   the right-front corner (shaded in the drawing), and the encoder's body reaches the front
   edge in the middle. Keep both areas free of anything taller than the wires.
