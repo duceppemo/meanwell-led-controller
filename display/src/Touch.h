@@ -6,8 +6,12 @@
 bool touchBegin();              // load calibration or import the bring-up test's; false if none
 bool touchCalibrate();          // guided calibration; keeps the previous one if it fails
 bool touchCalibrated();
-// Sensitivity. Firm: the XPT2046 pen-detect line must also be active, which needs a fairly
-// hard press. Light: any touch with valid position readings counts. Saved in NVS.
-void touchSetLight(bool light);
-bool touchLight();
+// Touch pressure needed for a touch to count, five levels from Extra light to Extra firm,
+// read from the XPT2046's own pressure measurement. Saved in NVS.
+static const uint8_t TOUCH_LEVELS = 5;
+void touchSetLevel(uint8_t level);
+uint8_t touchLevel();
+const char* touchLevelName(uint8_t level);
+int touchLevelPressure(uint8_t level);   // the pressure value a level needs
+int touchLastPressure();                 // peak pressure of the current or last touch
 bool touchRead(int& x, int& y); // true while pressed; short dropouts during a drag are bridged

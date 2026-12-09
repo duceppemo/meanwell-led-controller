@@ -41,6 +41,14 @@ curve editor with a sunrise/sunset wizard, effects and protection settings, Wi-F
 onboarding, OTA update and backup/restore. Everything the UI does is also a JSON
 endpoint under `/api/`. See [docs/WEB_UI.md](docs/WEB_UI.md).
 
+### Touch panel (optional)
+
+A 2.8" ESP32 touch display (ESP32-2432S028, "cheap yellow display") can sit anywhere on
+the same Wi-Fi network and control every controller without a phone: mode, channel levels
+and master for one controller at a time, switching between them with two arrows. It uses
+the same REST API as the web UI, so the controllers need no change. See
+[docs/DISPLAY.md](docs/DISPLAY.md); its firmware is in [display/](display/).
+
 ## Implemented features
 
 - Up to 8 LEDC PWM channels (6 on the ESP32-C3 DevKit, 3 on the XIAO), 8–14 bit, 100 Hz – 3 kHz, per-channel
@@ -52,6 +60,8 @@ endpoint under `/api/`. See [docs/WEB_UI.md](docs/WEB_UI.md).
 - Modes Auto / Manual / Off plus timed pause (feeding, maintenance, spraying) that
   returns to Auto by itself
 - Optional rotary-encoder knob at the fixture: turn to dim, press to return to Auto
+- Optional touch panel on the network that controls every controller (separate firmware
+  in `display/`)
 - Lunar cycle from the real moon phase, random passing clouds, on-demand lightning
   storms, each opt-in per channel
 - Acclimation ramp for new plants or corals (start % → 100 % over N days)
@@ -78,6 +88,8 @@ the ideas not implemented yet.
   circuits, pin maps, perfboard layout, temperature sensor, knob and relay wiring
 - [docs/WEB_UI.md](docs/WEB_UI.md) — first start, UI pages, security, REST API with
   Home Assistant examples, BLE provisioning
+- [docs/DISPLAY.md](docs/DISPLAY.md) — the optional touch panel: install, Wi-Fi setup,
+  dashboard, settings, touch pressure, troubleshooting
 - [docs/BUILD.md](docs/BUILD.md) — PlatformIO environments, flashing, OTA, tests and
   toolchain notes
 - [docs/FEATURES.md](docs/FEATURES.md) — survey of comparable controllers and the

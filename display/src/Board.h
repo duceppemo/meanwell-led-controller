@@ -1,6 +1,7 @@
 #pragma once
 // ESP32-2432S028 "cheap yellow display", 2-USB revision: ST7789 panel (RGB, no
-// inversion) on HSPI, XPT2046 resistive touch on its own VSPI bus.
+// inversion) on HSPI. The XPT2046 resistive touch is on its own VSPI bus and is read
+// by Touch.cpp, for its pressure measurement.
 #define LGFX_USE_V1
 #include <Arduino.h>
 #include <LovyanGFX.hpp>
@@ -12,7 +13,6 @@ static const int PIN_BOOT = 0;    // BOOT button: hold 5 s for Wi-Fi setup
 class CydDisplay : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789  m_panel;
   lgfx::Bus_SPI       m_bus;
-  lgfx::Touch_XPT2046 m_touch;
 
  public:
   CydDisplay() {
@@ -41,18 +41,6 @@ class CydDisplay : public lgfx::LGFX_Device {
       c.dlen_16bit = false;
       c.bus_shared = false;
       m_panel.config(c);
-    }
-    {
-      auto c = m_touch.config();
-      c.x_min = 0; c.x_max = 4095; c.y_min = 0; c.y_max = 4095;   // raw: Touch.cpp calibrates
-      c.pin_int = -1;        // the pen-detect line is checked in Touch.cpp, per the sensitivity setting
-      c.bus_shared = false;
-      c.offset_rotation = 0;
-      c.spi_host = VSPI_HOST;
-      c.freq = 1000000;
-      c.pin_sclk = TP_SCLK; c.pin_mosi = TP_MOSI; c.pin_miso = TP_MISO; c.pin_cs = TP_CS;
-      m_touch.config(c);
-      m_panel.setTouch(&m_touch);
     }
     setPanel(&m_panel);
   }

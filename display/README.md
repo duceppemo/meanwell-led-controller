@@ -1,5 +1,8 @@
 # Touch display client
 
+Technical notes for the panel firmware. For installing and using the panel, see
+[docs/DISPLAY.md](../docs/DISPLAY.md).
+
 Firmware for an **ESP32-2432S028** "cheap yellow display" (2.8", 320 × 240, resistive
 touch) that works as a remote panel for the LED controllers. It is a passive client of
 their REST API over Wi-Fi: nothing in the controller firmware is changed for it, and one
@@ -29,12 +32,13 @@ panel can drive every controller on the network.
     **30 min off** (timed pause, back to Auto by itself).
 - **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
   search again, calibrate touch (keeps the old calibration if the new one fails), forget
-  offline, Wi-Fi setup, and **Light touch** / **Firm touch** (the lit one is active).
-  Light (default) accepts any touch with valid readings; Firm also needs the touch
-  controller's pen-detect line, a slightly harder press, and is the choice if the panel
-  ever reacts by itself. The difference is small: a resistive screen only senses a touch
-  once its top film is pressed against the layer below.
-- The backlight dims after a minute without touch; the next touch only wakes it.
+  offline, Wi-Fi setup, and **Touch pressure** (Extra light 120, Light 250, Medium 400,
+  Firm 650, Extra firm 1000; the label shows the level in use, a tap moves to the next).
+  The panel reads the XPT2046 directly for its pressure, z = Z1 + 4095 − Z2, as the
+  Arduino XPT2046_Touchscreen library does; LovyanGFX does not drive the touch chip. The
+  settings screen shows the pressure of the last touch to help choose a level.
+- The backlight dims after 1 minute without touch and turns off after 5; the next touch
+  only wakes it.
 
 Schedules, effects, controller settings, backups and controller updates stay in the
 controllers' web UI.

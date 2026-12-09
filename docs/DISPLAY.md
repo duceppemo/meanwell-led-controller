@@ -1,0 +1,105 @@
+# Touch panel (optional)
+
+A small touch screen that controls the LED controllers without a phone or computer. It
+is a separate device on the same Wi-Fi network: it talks to the controllers through their
+REST API, exactly as the web UI does, so the controllers need no change and one panel
+drives all of them.
+
+The panel firmware lives in [`display/`](../display/), with its own technical README.
+
+## Hardware
+
+An **ESP32-2432S028** "cheap yellow display": ESP32 (4 MB flash), 2.8" 320 × 240 screen,
+resistive touch, powered from USB. The project was built on the revision with one
+micro-USB and one USB-C port, which has an ST7789 screen (no colour inversion) and a
+CH340C USB chip. Other revisions may need the colour settings in `display/src/Board.h`
+changed.
+
+## Install
+
+1. Plug the panel into the computer and start the first upload from the `display/`
+   folder. This board does not switch to its flashing mode by itself, so the upload
+   waits until you put it there:
+
+   ```powershell
+   $env:PLATFORMIO_UPLOAD_FLAGS = "--connect-attempts=0"
+   pio run -e cyd -t upload --upload-port COM3
+   ```
+
+   While it waits: hold **BOOT**, tap **RST**, keep holding BOOT about 5 s.
+2. **Touch calibration** runs on the first start: tap each red cross as it appears
+   (four in all, one at a time). Use a fingernail or a stylus for accuracy.
+3. **Wi-Fi setup:** the screen shows the name of the panel's own network
+   (`LEDpanel-xxxx`) and an 8-digit password. Join it with a phone; the setup page opens
+   (or browse to `http://192.168.4.1`). Pick your network, enter its password, save. The
+   panel restarts and joins your network.
+4. The panel finds the controllers by itself within a few seconds and shows the first
+   one.
+
+Later updates go over Wi-Fi, no buttons:
+
+```sh
+pio run -e cyd-ota -t upload --upload-port <panel IP>
+```
+
+The panel's IP is on its settings screen. If an update reports "No response from
+device", run it again.
+
+## Using it
+
+The dashboard shows one controller at a time.
+
+| Area | What it does |
+|---|---|
+| **Top bar** | `<` `>` switch between controllers. The name is the controller's device name, or its hostname (`ledctrl-xxxx`) if it was never renamed. The three lines on the right open the settings. |
+| **Mode line** | Auto with the active schedule profile, Manual (with "knob" when set by the controller's knob), Off, Preview, or THERMAL SHUTDOWN. A timed mode shows the minutes left. On the right: the controller's clock and temperature. |
+| **Channel bars** | Up to three enabled channels, in the web UI's colours, with a white marker at the level the light is heading for. In **Manual**, drag a bar's white knob to set that channel; a press elsewhere on the bar does nothing. If a controller has more channels, the third row says how many more there are in the web UI. |
+| **Master** | Drag the knob to scale every channel. The new value is sent when you let go. |
+| **Auto** | back to the schedule |
+| **Manual** | starts Manual from the level the light is at |
+| **Off** | lights off until you choose another mode |
+| **30 min off** | lights off for 30 minutes, then back to Auto by itself |
+
+Changes made elsewhere (web UI, the knob on the controller, the schedule) show on the
+panel within about 2 seconds.
+
+The screen **dims after 1 minute** without a touch and **turns off after 5 minutes**. The
+next touch only wakes it; it does not press anything.
+
+## Settings
+
+| Button | What it does |
+|---|---|
+| **Back** | to the dashboard |
+| **Search again** | looks for controllers on the network again |
+| **Calibrate touch** | runs the four-cross calibration again; if it fails, the old one stays |
+| **Forget offline** | removes controllers that do not answer (e.g. one that was given away) |
+| **Wi-Fi setup** | tap twice: starts the setup network to choose another Wi-Fi. *Cancel* on that screen (or 10 minutes without anyone connecting) returns to the saved network. Holding the panel's BOOT button for 5 s does the same. |
+| **Touch pressure** | how hard a touch must press to count: Extra light, Light, Medium, Firm, Extra firm. The label shows the level in use; each tap moves to the next one. |
+
+The line above the buttons shows the pressure of your last touch and what the current
+level needs. Press as you normally would and pick the level just below that number. If
+the panel ever reacts without being touched, choose a firmer level.
+
+## Good to know
+
+- The panel only controls what the dashboard shows. Schedules, effects, controller
+  settings, backups and controller updates stay in the [web UI](WEB_UI.md).
+- A controller that gets a new IP address from the router is followed by its hostname.
+  Give controllers distinct hostnames (Settings → Device in their web UI); two boards that
+  both still use the old default `ledctrl` can be confused with each other.
+- Like the controllers, the panel has no password for updates over Wi-Fi: keep it on a
+  trusted network.
+- A resistive screen only senses a touch once its top film is pressed against the layer
+  below, so even the lightest level needs a definite press. A fingernail or stylus works
+  better than a fingertip.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| "Looking for controllers" stays | The controllers must be on the same network as the panel. Check they answer in a browser, then *Search again*. |
+| "Not answering" or "not answering" in red | The controller is off or changed network. It comes back by itself; *Forget offline* removes it for good. |
+| Taps land in the wrong place | Settings → *Calibrate touch*. |
+| Touch needs too hard a press, or reacts by itself | Settings → *Touch pressure*. |
+| "Connecting" never ends | Wrong network or password: tap *Wi-Fi setup* twice and enter them again. |

@@ -22,7 +22,7 @@ using Datum = lgfx::textdatum_t;
 
 enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS };
 enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL,
-                 B_WIFI, B_FORGET, B_CANCEL, B_LIGHT, B_FIRM, SL_MASTER = 40, SL_CH = 50 };
+                 B_WIFI, B_FORGET, B_CANCEL, B_PRESSURE, SL_MASTER = 40, SL_CH = 50 };
 
 Screen s_scr = S_NONE;
 bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
@@ -303,7 +303,7 @@ void lines(const char* const* l, int n, int y0) {
 
 void wifiButton(int x, int y, int w, int h) {
   bool armed = s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) > 0;
-  button(x, y, w, h, armed ? "Tap again: Wi-Fi" : "Wi-Fi setup", B_WIFI, armed, ACC);
+  button(x, y, w, h, armed ? "Tap again" : "Wi-Fi setup", B_WIFI, armed, ACC);
 }
 
 void setupFull() {
@@ -345,7 +345,10 @@ void settingsInfo() {
   snprintf(l[0], sizeof(l[0]), "Panel: %s   firmware %s", netPanelName().c_str(), PANEL_VERSION);
   snprintf(l[1], sizeof(l[1]), "Wi-Fi: %s   %s", ss, netIp().c_str());
   snprintf(l[2], sizeof(l[2]), "Controllers: %d known, %d answering", s_n, online);
-  snprintf(l[3], sizeof(l[3]), "%s", s_msg);
+  // a message after an action, otherwise the pressure of the last touch against the level
+  if (s_msg[0]) snprintf(l[3], sizeof(l[3]), "%s", s_msg);
+  else snprintf(l[3], sizeof(l[3]), "Last touch pressure %d, %s needs %d", touchLastPressure(),
+                touchLevelName(touchLevel()), touchLevelPressure(touchLevel()));
   for (int i = 0; i < 4; i++) text(24 + i, 6, 38 + i * 20, 308, 18, l[i], i == 3 ? ACC : MUTED, BG);
 }
 
@@ -358,10 +361,10 @@ void settingsFull() {
   button(163, 124, w, h, "Search again", B_RESCAN);
   button(8, 162, w, h, "Calibrate touch", B_CAL);
   button(163, 162, w, h, "Forget offline", B_FORGET);
-  wifiButton(8, 200, 120, h);
-  // touch sensitivity: two choices, the active one lit, like the mode buttons
-  button(134, 200, 88, h, "Light touch", B_LIGHT, touchLight(), ACC2);
-  button(226, 200, 86, h, "Firm touch", B_FIRM, !touchLight(), ACC2);
+  wifiButton(8, 200, 100, h);
+  // the label shows the level in use; each tap moves to the next one
+  char tp[40]; snprintf(tp, sizeof(tp), "Touch pressure: %s", touchLevelName(touchLevel()));
+  button(114, 200, 198, h, tp, B_PRESSURE);
 }
 
 void drawFull() {
@@ -442,10 +445,9 @@ void action(uint8_t id) {
       } else { s_wifiArmUntil = millis() + 4000; s_full = true; }
       break;
     case B_CANCEL: ESP.restart(); break;   // the saved Wi-Fi details are still there
-    case B_LIGHT:
-    case B_FIRM:
-      touchSetLight(id == B_LIGHT);
-      snprintf(s_msg, sizeof(s_msg), id == B_LIGHT ? "Light touch selected" : "Firm touch selected");
+    case B_PRESSURE:
+      touchSetLevel(touchLevel() + 1);   // wraps from Extra firm back to Extra light
+      s_msg[0] = 0;                      // show the live pressure line
       s_full = true;
       break;
     case B_AUTO: if (live) netSetMode(c->ip, "auto"); break;
@@ -501,10 +503,13 @@ void handleTouch() {
 }
 
 void backlight() {
-  // dim after a minute without touch; the next touch only wakes it. The setup screen
-  // stays bright while someone is configuring the panel.
-  bool dim = millis() - s_lastTouch > 60000 && s_scr != S_SETUP;
-  if (dim != s_dimmed) { s_dimmed = dim; ledcWrite(TFT_BL, dim ? 30 : 255); }
+  // dim after 1 min without touch, off after 5 min; the next touch only wakes it. The
+  // setup screen stays bright while someone is configuring the panel.
+  static uint8_t level = 255;
+  uint32_t idle = millis() - s_lastTouch;
+  uint8_t want = s_scr == S_SETUP || idle < 60000 ? 255 : idle < 300000 ? 30 : 0;
+  s_dimmed = want < 255;
+  if (want != level) { level = want; ledcWrite(TFT_BL, want); }
 }
 
 int s_otaLast = -1;
@@ -563,6 +568,8 @@ void uiLoop() {
     if (layout || c.st.valid != s_wasValid) { s_full = true; cancelDrag(); }
   }
   if (s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) <= 0) { s_wifiArmUntil = 0; s_full = true; }
+  static int shownPressure = -1;   // keep the settings pressure line live
+  if (s_scr == S_SETTINGS && touchLastPressure() != shownPressure) { shownPressure = touchLastPressure(); s_changed = true; }
 
   if (s_full) { drawFull(); s_full = false; s_changed = false; }
   else if (s_changed) {

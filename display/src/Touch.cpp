@@ -1,6 +1,7 @@
 #include "Touch.h"
 #include "Board.h"
 #include <Preferences.h>
+#include <SPI.h>
 
 // swap = the panel's raw x follows the screen's y. x0 / x1 are the raw values at
 // screen x = CAL_M and x = W - 1 - CAL_M, the same for y.
@@ -10,19 +11,64 @@ static const int CAL_M = 20;
 static const uint32_t TAP_TIMEOUT_MS = 20000;   // per cross: a dead panel must not hang the panel
 static const int32_t MIN_SPAN = 500;             // raw units between the two target columns / rows
 
-static bool s_light = true;   // default: light touch
+// ---- XPT2046, read directly (not through LovyanGFX) to get its pressure measurement.
+// Pressure z = Z1 + 4095 - Z2 grows the harder the press (the method of the Arduino
+// XPT2046_Touchscreen library). A touch counts when z reaches the chosen level.
+static SPIClass s_spi(VSPI);
+static const int16_t LEVEL_Z[TOUCH_LEVELS] = { 120, 250, 400, 650, 1000 };
+static const char* LEVEL_NAME[TOUCH_LEVELS] = { "Extra light", "Light", "Medium", "Firm", "Extra firm" };
+static uint8_t s_level = 1;                     // Light
+static int s_peakZ = 0, s_lastPeakZ = 0;        // pressure of the touch in progress / the last one
 
-// One raw reading, gated by the pen-detect line in Firm mode (low = pressed).
+static int16_t best2(int16_t a, int16_t b, int16_t c) {   // average of the two closest readings
+  int16_t da = abs(a - b), db = abs(a - c), dc = abs(c - b);
+  if (da <= db && da <= dc) return (a + b) / 2;
+  if (db <= da && db <= dc) return (a + c) / 2;
+  return (b + c) / 2;
+}
+
+// One reading: pressure, and the position (raw x = 0xD1 channel, raw y = 0x91 channel, the
+// same axes LovyanGFX reported, so stored calibrations stay valid).
+static int readXpt(int16_t& rx, int16_t& ry) {
+  s_spi.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(TP_CS, LOW);
+  s_spi.transfer(0xB1);                              // Z1
+  int z = (s_spi.transfer16(0xC1) >> 3) + 4095;      // Z1 result, start Z2
+  z -= s_spi.transfer16(0x91) >> 3;                  // Z2 result, start Y
+  int16_t d[6];
+  s_spi.transfer16(0x91);                            // the first conversion is noisy: drop it
+  d[0] = s_spi.transfer16(0xD1) >> 3;                // y
+  d[1] = s_spi.transfer16(0x91) >> 3;                // x
+  d[2] = s_spi.transfer16(0xD1) >> 3;                // y
+  d[3] = s_spi.transfer16(0x91) >> 3;                // x
+  d[4] = s_spi.transfer16(0xD0) >> 3;                // y, then power down
+  d[5] = s_spi.transfer16(0) >> 3;                   // x
+  digitalWrite(TP_CS, HIGH);
+  s_spi.endTransaction();
+  ry = best2(d[0], d[2], d[4]);
+  rx = best2(d[1], d[3], d[5]);
+  return z < 0 ? 0 : z;
+}
+
+// A touch at the chosen pressure, with a position away from the panel's edges.
 static bool rawTouch(lgfx::touch_point_t* tp) {
-  if (!s_light && digitalRead(TP_IRQ) != LOW) return false;
-  return gfx->getTouchRaw(tp, 1) > 0;
+  int16_t rx, ry;
+  int z = readXpt(rx, ry);
+  if (z > 40) { if (z > s_peakZ) s_peakZ = z; }
+  else if (s_peakZ) { s_lastPeakZ = s_peakZ; s_peakZ = 0; }
+  if (z < LEVEL_Z[s_level] || rx < 100 || rx > 4000 || ry < 100 || ry > 4000) return false;
+  tp->x = rx; tp->y = ry; tp->size = z >> 4;
+  return true;
 }
 
-void touchSetLight(bool light) {
-  s_light = light;
-  Preferences p; p.begin("panel", false); p.putBool("tlight", light); p.end();
+void touchSetLevel(uint8_t level) {
+  s_level = level % TOUCH_LEVELS;
+  Preferences p; p.begin("panel", false); p.putUChar("tpress", s_level); p.end();
 }
-bool touchLight() { return s_light; }
+uint8_t touchLevel() { return s_level; }
+const char* touchLevelName(uint8_t level) { return LEVEL_NAME[level % TOUCH_LEVELS]; }
+int touchLevelPressure(uint8_t level) { return LEVEL_Z[level % TOUCH_LEVELS]; }
+int touchLastPressure() { return s_peakZ ? s_peakZ : s_lastPeakZ; }
 
 static bool sane(const TouchCal& c) {
   return c.valid && labs(c.x1 - c.x0) > MIN_SPAN && labs(c.y1 - c.y0) > MIN_SPAN;
@@ -135,8 +181,14 @@ bool touchCalibrate() {
 }
 
 bool touchBegin() {
-  pinMode(TP_IRQ, INPUT);   // XPT2046 PENIRQ, pulled up inside the chip
-  { Preferences p; p.begin("panel", false); if (p.isKey("tlight")) s_light = p.getBool("tlight", true); p.end(); }
+  pinMode(TP_CS, OUTPUT); digitalWrite(TP_CS, HIGH);
+  s_spi.begin(TP_SCLK, TP_MISO, TP_MOSI, TP_CS);
+  {
+    Preferences p; p.begin("panel", false);
+    if (p.isKey("tpress")) s_level = p.getUChar("tpress", 1) % TOUCH_LEVELS;
+    else if (p.isKey("tlight")) s_level = p.getBool("tlight", true) ? 1 : 3;   // 0.2.3 / 0.2.4 setting
+    p.end();
+  }
   if (loadFrom("panel", false)) return true;
   if (loadFrom("cydtest", true)) { save(); return true; }   // from the bring-up test
   return false;
