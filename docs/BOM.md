@@ -22,12 +22,12 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | 1-Wire pull-up; only with the temperature sensor |
 | J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back of the right edge, for the RJ12 jack's DIM+ / DIM− wires |
-| (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+keystone+jack) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
+| (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
 | PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [search](https://www.amazon.ca/s?k=4x6cm+double+sided+prototype+pcb) | fits the enclosure's M2 bosses |
 | PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=Raspberry+Pi+USB-C+power+supply) | plugs into the XIAO's USB-C through the enclosure's back wall (the only power input); not normally stocked at Digi-Key |
-| (cable) | 1 | RJ12 (6P6C) cable to the driver | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+6P6C+cable) | phone cables are often reversed end to end: check which far-end pin is DIM+ |
+| (cable) | 1 | Telephone cable, RJ11 6P4C plugs (pins 2–5 wired) | (generic) | | [6 ft, 3-pack](https://www.amazon.ca/dp/B0BG863P4N) | fits the RJ12 jack and carries pins 2 and 5; phone cables are often reversed end to end: check which far-end pin is DIM+ |
 
 The earlier, larger layout also had a 5 V screw terminal J1 with a protection diode D1,
 and an optional 100 µF capacitor C1. The 60 × 40 mm layout leaves all three out: power
@@ -54,7 +54,7 @@ The enclosure's front wall has a 7 mm hole for the encoder's threaded bushing.
 | Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|---|
 | 1 | Rotary encoder with push switch, 24 detents, 6 mm shaft (bare part) | Bourns PEC11R-4220F-S0024 | PEC11R-4220F-S0024-ND | [search](https://www.amazon.ca/s?k=EC11+rotary+encoder+with+switch) | wired to J4; C and one switch pin to GND |
-| or 1 | Encoder on a breakout board with a 5-pin header (CLK · DT · SW · + · GND) | KY-040 module (generic) | not stocked | [search](https://www.amazon.ca/s?k=KY-040+rotary+encoder+module) | plugs onto J4 with a 5-wire cable; its + pin **must** go to J4 +, the module's pull-ups need it |
+| or 1 | Encoder on a breakout board with a 5-pin header (CLK · DT · SW · + · GND) | KY-040 module (generic) | not stocked | [QWORK 5-pack with knob caps](https://www.amazon.ca/dp/B09R41C1HR) | plugs onto J4 with a 5-wire cable; its + pin **must** go to J4 +, the module's pull-ups need it |
 | or 1 | Encoder module with switch, 3.3–5 V | DFRobot SEN0235 | SEN0235-ND | | 15 pulses per turn; check its pin order against J4 |
 | 1 | Knob for a 6 mm D-shaft | (generic) | | [search](https://www.amazon.ca/s?k=6mm+D+shaft+knob) | |
 
@@ -73,7 +73,7 @@ For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
 
 | Qty | Part | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|
-| 4 | M3 brass heat-set insert | Adafruit 4255 (M3 × 4 mm, pack of 50) | [search](https://www.amazon.ca/s?k=M3+heat+set+insert+brass) | in the cover's four corner holes (4.6 mm at the entry); pick an insert made for that hole |
+| 4 | M3 brass heat-set insert, 4.6 mm OD × 5.7 mm long | Adafruit 4255 (M3 × 4 mm, pack of 50) | [AIEX 100-pack, M3 × 4.6 × 5.7](https://www.amazon.ca/dp/B09TNK8GD6) | in the cover's four corner holes, which are 4.6 mm for this insert; with the shorter Adafruit one, check the hole first |
 | 4 | M3 × 6 mm button-head socket screw | not stocked | [M3 kit](https://www.amazon.ca/dp/B0GHVDC8GD/) (below) | from under the base into the inserts; the heads sit in the 6 mm counterbores |
 | 4 | M2 × 4 mm button-head socket screw | not stocked | [M2 kit](https://www.amazon.ca/dp/B0B291LTSN/) (below) | hold the board on the base's bosses (1.8 mm pilot holes: they cut their own thread) |
 | 4 | Neodymium disc magnet, 6 mm × 3 mm | | [search](https://www.amazon.ca/s?k=6mm+x+3mm+neodymium+disc+magnets) | in the four 6.2 mm recesses under the base, to stick the enclosure to a metal surface; a drop of glue holds them |
@@ -91,12 +91,12 @@ Digi-Key stocks neither size in a button head.
 
 ## Parts used for the prototype
 
-The exact Amazon.ca listings bought for the first build, besides the screw kits above:
+The Amazon.ca listings bought for the first build, besides the screw kits above:
 
-- [B09TNK8GD6](https://www.amazon.ca/dp/B09TNK8GD6)
-- [B09R41C1HR](https://www.amazon.ca/dp/B09R41C1HR)
-- [B0BG863P4N](https://www.amazon.ca/dp/B0BG863P4N)
-- [B0C3GCJGBY](https://www.amazon.ca/dp/B0C3GCJGBY)
+- [AIEX M3 × 4.6 × 5.7 mm brass heat-set inserts, 100 pcs](https://www.amazon.ca/dp/B09TNK8GD6)
+- [QWORK KY-040 rotary encoder modules with knob caps, 5 pcs](https://www.amazon.ca/dp/B09R41C1HR)
+- [Telephone cable with RJ11 6P4C plugs, 6 ft, 3 pcs](https://www.amazon.ca/dp/B0BG863P4N)
+- [NECABLES CAT3 telephone keystone jacks, 5 pcs](https://www.amazon.ca/dp/B0C3GCJGBY)
 
 ## Relay (optional)
 

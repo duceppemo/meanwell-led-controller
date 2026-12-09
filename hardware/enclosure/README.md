@@ -15,7 +15,7 @@ CAD program, or export the bodies to STL for slicing).
 | Item | Where | Hardware |
 |---|---|---|
 | Perfboard | on the base's four bosses, 56 × 36 mm apart, centred | 4 × M2 × 4 mm button-head screws (1.8 mm pilot holes) |
-| Base to cover | corners, from below | 4 × M3 × 6 mm button-head screws into 4 × M3 heat-set inserts in the cover |
+| Base to cover | corners, from below | 4 × M3 × 6 mm button-head screws into 4 × M3 heat-set inserts in the cover (holes sized for 4.6 mm OD × 5.7 mm inserts) |
 | Magnets | the four recesses under the base | 4 × 6 × 3 mm neodymium discs, glued |
 | USB cable | back wall opening | the board sits with its lettered edge toward the back wall, and the XIAO in columns **L and R** (as printed) for its USB-C to line up |
 | RJ12 jack (DIM+ / DIM− to the driver) | right wall, 15 × 20 mm opening | 6P6C keystone jack; pin 2 (DIM+) and pin 5 (DIM−) go to the board's screw terminal J2 |
