@@ -146,7 +146,7 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 at the bottom edge, two holes J2 on the right edge for the wires of the RJ12 jack, shaded zones where the RJ12 jack and the encoder reach over the board, with R1, R2, R3, Q1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back of the right edge, shaded zones where the RJ12 keystone jack and the encoder reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
 2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
@@ -154,21 +154,26 @@ It carries the open-collector stage from option A, the DS18B20 pull-up and a kno
 and fits the printed enclosure, which holds it with four M2 × 4 mm screws. Keep the dashed
 circles round the mounting holes free of parts and wires.
 
-The column letters in the drawing are the ones printed on the board, which read from the
-solder side: seen from the component side, A is on the right. The XIAO sits in columns
-**L and R** with its USB-C toward row 1, which lines its USB-C up with the opening in the
-enclosure's back wall.
+The drawing shows the board with the XIAO's USB-C edge up, the way it sits in the
+enclosure: its lettered edge goes toward the back wall, so the board is upside down
+compared with its printing, and in the drawing the letters run T…A from left to right. The
+column letters are the printed ones, so the XIAO goes in columns **L and R**, which lines
+its USB-C up with the opening in the enclosure's back wall.
 
 - **Power:** a 5 V USB supply (the BOM lists the Raspberry Pi one) plugs into the XIAO's
   USB-C through the back wall. There is no screw terminal for power: the board is 4.6 mm
   above the enclosure floor, and a terminal would hit the encoder behind the front wall.
-- **Driver:** the dimming pair leaves through an RJ12 panel jack in the right wall. Its two
-  wires solder into the J2 holes (DIM+ above, DIM− below). Telephone cables are often
+- **Driver:** the dimming pair leaves through an RJ12 (6P6C) keystone jack in the right
+  wall. Two of its wires go to the screw terminal J2 (DIM+ toward the back, DIM−). J2
+  sits at the back of the right edge, clear of the keystone's body. Telephone cables are often
   reversed end to end (pin 1 to pin 6), so before connecting the driver, check with a
   meter which pin at the far end is DIM+ (the collector of Q1) and which is DIM− (GND).
-- **Keep-out zones:** the RJ12 jack's body sits only about 2 mm above the board over the
-  right-front corner (shaded in the drawing), and the encoder's body reaches the front edge
-  in the middle. Keep both areas free of anything taller than the wires.
+- **Keep-out zones:** the RJ12 keystone's body sits only about 2 mm above the board over
+  the right-front corner (shaded in the drawing), and the encoder's body reaches the front
+  edge in the middle. Keep both areas free of anything taller than the wires.
+
+The enclosure itself is in [hardware/enclosure](../hardware/enclosure/).
+
 Columns are lettered and rows numbered in the same way on both views, so a hole keeps its
 name when you flip the board.
 

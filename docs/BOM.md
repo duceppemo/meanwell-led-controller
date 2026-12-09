@@ -21,7 +21,8 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | 1-Wire pull-up; only with the temperature sensor |
-| J2 | 1 | RJ12 (6P6C) panel-mount jack with wire leads, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+6P6C+panel+mount+jack) | in the enclosure's 15 × 20 mm right-wall opening; two of its wires solder into the J2 holes (DIM+ / DIM−) |
+| J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back of the right edge, for the RJ12 jack's DIM+ / DIM− wires |
+| (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [search](https://www.amazon.ca/s?k=RJ12+keystone+jack) | in the enclosure's 15 × 20 mm right-wall opening |
 | J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
 | PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [search](https://www.amazon.ca/s?k=4x6cm+double+sided+prototype+pcb) | fits the enclosure's M2 bosses |
@@ -73,17 +74,29 @@ For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
 | Qty | Part | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|
 | 4 | M3 brass heat-set insert | Adafruit 4255 (M3 × 4 mm, pack of 50) | [search](https://www.amazon.ca/s?k=M3+heat+set+insert+brass) | in the cover's four corner holes (4.6 mm at the entry); pick an insert made for that hole |
-| 4 | M3 × 6 mm button-head socket screw | not stocked | [assortment](https://www.amazon.ca/dp/B0GHVDC8GD/) (below) | from under the base into the inserts; the heads sit in the 6 mm counterbores |
-| 4 | M2 × 4 mm button-head socket screw | not stocked | (same assortment) | hold the board on the base's bosses (1.8 mm pilot holes: they cut their own thread) |
+| 4 | M3 × 6 mm button-head socket screw | not stocked | [M3 kit](https://www.amazon.ca/dp/B0GHVDC8GD/) (below) | from under the base into the inserts; the heads sit in the 6 mm counterbores |
+| 4 | M2 × 4 mm button-head socket screw | not stocked | [M2 kit](https://www.amazon.ca/dp/B0B291LTSN/) (below) | hold the board on the base's bosses (1.8 mm pilot holes: they cut their own thread) |
 | 4 | Neodymium disc magnet, 6 mm × 3 mm | | [search](https://www.amazon.ca/s?k=6mm+x+3mm+neodymium+disc+magnets) | in the four 6.2 mm recesses under the base, to stick the enclosure to a metal surface; a drop of glue holds them |
 
-**Screws:** the simplest way to get both sizes is one button-head screw assortment, such as
-this [1255-piece M2 / M3 / M4 kit](https://www.amazon.ca/dp/B0GHVDC8GD/) from Fgruh. It
-covers many enclosures, and the spare lengths are handy if a boss or insert comes out
-deeper than planned. Before ordering, check the listing includes button-head M2 × 4 mm and
-M3 × 6 mm screws: kits vary in the lengths they contain. Digi-Key stocks neither size in a
-button head.
+**Screws:** buy two button-head assortments, which cover many enclosures and give spare
+lengths if a boss or insert comes out deeper than planned:
 
+- M3: the [Fgruh 1255-piece kit](https://www.amazon.ca/dp/B0GHVDC8GD/) (used for the
+  prototype).
+- M2: a separate kit such as this [1021-piece stainless assortment](https://www.amazon.ca/dp/B0B291LTSN/)
+  (used for the prototype).
+
+Digi-Key stocks neither size in a button head.
+
+
+## Parts used for the prototype
+
+The exact Amazon.ca listings bought for the first build, besides the screw kits above:
+
+- [B09TNK8GD6](https://www.amazon.ca/dp/B09TNK8GD6)
+- [B09R41C1HR](https://www.amazon.ca/dp/B09R41C1HR)
+- [B0BG863P4N](https://www.amazon.ca/dp/B0BG863P4N)
+- [B0C3GCJGBY](https://www.amazon.ca/dp/B0C3GCJGBY)
 
 ## Relay (optional)
 

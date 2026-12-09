@@ -88,6 +88,8 @@ the ideas not implemented yet.
   circuits, pin maps, perfboard layout, temperature sensor, knob and relay wiring
 - [docs/WEB_UI.md](docs/WEB_UI.md) — first start, UI pages, security, REST API with
   Home Assistant examples, BLE provisioning
+- [hardware/enclosure](hardware/enclosure/) — 3D-printable enclosure (STEP) for the
+  60 × 40 mm perfboard, with what goes where
 - [docs/BOM.md](docs/BOM.md) — bill of materials with Digi-Key part numbers: controller
   on perfboard, knob, temperature sensor, relay, optocoupler stage, touch panel
 - [docs/DISPLAY.md](docs/DISPLAY.md) — the optional touch panel: install, Wi-Fi setup,
