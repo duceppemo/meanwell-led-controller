@@ -29,7 +29,9 @@ panel can drive every controller on the network.
     **30 min off** (timed pause, back to Auto by itself).
 - **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
   search again, calibrate touch (keeps the old calibration if the new one fails), forget
-  offline, Wi-Fi setup.
+  offline, Wi-Fi setup, and touch sensitivity: **light** (default: any touch with valid
+  readings counts) or **firm** (the touch controller's pen-detect line must switch too,
+  which needs a harder press; use it if the panel ever reacts by itself).
 - The backlight dims after a minute without touch; the next touch only wakes it.
 
 Schedules, effects, controller settings, backups and controller updates stay in the

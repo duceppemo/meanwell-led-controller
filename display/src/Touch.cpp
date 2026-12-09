@@ -10,6 +10,20 @@ static const int CAL_M = 20;
 static const uint32_t TAP_TIMEOUT_MS = 20000;   // per cross: a dead panel must not hang the panel
 static const int32_t MIN_SPAN = 500;             // raw units between the two target columns / rows
 
+static bool s_light = true;   // default: light touch
+
+// One raw reading, gated by the pen-detect line in Firm mode (low = pressed).
+static bool rawTouch(lgfx::touch_point_t* tp) {
+  if (!s_light && digitalRead(TP_IRQ) != LOW) return false;
+  return gfx->getTouchRaw(tp, 1) > 0;
+}
+
+void touchSetLight(bool light) {
+  s_light = light;
+  Preferences p; p.begin("panel", false); p.putBool("tlight", light); p.end();
+}
+bool touchLight() { return s_light; }
+
 static bool sane(const TouchCal& c) {
   return c.valid && labs(c.x1 - c.x0) > MIN_SPAN && labs(c.y1 - c.y0) > MIN_SPAN;
 }
@@ -40,13 +54,13 @@ static void save() {
 static bool readPress(int32_t& rx, int32_t& ry) {
   lgfx::touch_point_t tp;
   uint32_t t0 = millis();
-  while (gfx->getTouchRaw(&tp, 1)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
+  while (rawTouch(&tp)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
   delay(150);
   t0 = millis();
-  while (!gfx->getTouchRaw(&tp, 1)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
+  while (!rawTouch(&tp)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
   delay(40);
   int32_t xs[64], ys[64]; int n = 0;
-  while (gfx->getTouchRaw(&tp, 1)) {
+  while (rawTouch(&tp)) {
     if (n < 64) { xs[n] = tp.x; ys[n] = tp.y; n++; }
     delay(10);
   }
@@ -113,7 +127,7 @@ bool touchCalibrate() {
     lgfx::touch_point_t tp;
     if (runOnce(c, attempt)) {
       s_cal = c; save();
-      while (gfx->getTouchRaw(&tp, 1)) delay(10);   // wait for the last finger to lift
+      while (rawTouch(&tp)) delay(10);   // wait for the last finger to lift
       return true;
     }
   }
@@ -121,6 +135,8 @@ bool touchCalibrate() {
 }
 
 bool touchBegin() {
+  pinMode(TP_IRQ, INPUT);   // XPT2046 PENIRQ, pulled up inside the chip
+  { Preferences p; p.begin("panel", false); if (p.isKey("tlight")) s_light = p.getBool("tlight", true); p.end(); }
   if (loadFrom("panel", false)) return true;
   if (loadFrom("cydtest", true)) { save(); return true; }   // from the bring-up test
   return false;
@@ -147,7 +163,7 @@ bool touchRead(int& x, int& y) {
   static bool down = false;
   uint32_t now = millis();
   lgfx::touch_point_t tp;
-  if (s_cal.valid && gfx->getTouchRaw(&tp, 1)) {
+  if (s_cal.valid && rawTouch(&tp)) {
     int W = gfx->width(), H = gfx->height();
     int32_t ax = s_cal.swap ? tp.y : tp.x, ay = s_cal.swap ? tp.x : tp.y;
     int mx = CAL_M + (int)((int64_t)(ax - s_cal.x0) * (W - 1 - 2 * CAL_M) / (s_cal.x1 - s_cal.x0));

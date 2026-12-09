@@ -22,7 +22,7 @@ using Datum = lgfx::textdatum_t;
 
 enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS };
 enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL,
-                 B_WIFI, B_FORGET, B_CANCEL, SL_MASTER = 40, SL_CH = 50 };
+                 B_WIFI, B_FORGET, B_CANCEL, B_TOUCH, SL_MASTER = 40, SL_CH = 50 };
 
 Screen s_scr = S_NONE;
 bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
@@ -30,7 +30,7 @@ uint32_t s_seenVer = 0;
 Controller s_list[MAX_CTRL];
 int s_n = 0, s_sel = 0;
 IPAddress s_selIp;
-char s_msg[40] = "";                 // one-line feedback on the settings screen
+char s_msg[64] = "";                 // one-line feedback on the settings screen
 uint32_t s_wifiArmUntil = 0;         // "Wi-Fi setup" needs a second tap within 4 s
 
 // visible channel rows: indexes of enabled channels, at most 3, plus how many more exist
@@ -359,6 +359,7 @@ void settingsFull() {
   button(8, 162, w, h, "Calibrate touch", B_CAL);
   button(163, 162, w, h, "Forget offline", B_FORGET);
   wifiButton(8, 200, w, h);
+  button(163, 200, w, h, touchLight() ? "Touch: light" : "Touch: firm", B_TOUCH);
 }
 
 void drawFull() {
@@ -439,6 +440,12 @@ void action(uint8_t id) {
       } else { s_wifiArmUntil = millis() + 4000; s_full = true; }
       break;
     case B_CANCEL: ESP.restart(); break;   // the saved Wi-Fi details are still there
+    case B_TOUCH:
+      touchSetLight(!touchLight());
+      snprintf(s_msg, sizeof(s_msg), touchLight() ? "Light touch. Use firm if it acts alone."
+                                                  : "Firm touch: press a little harder.");
+      s_full = true;
+      break;
     case B_AUTO: if (live) netSetMode(c->ip, "auto"); break;
     case B_OFF: if (live) netSetMode(c->ip, "off"); break;
     case B_PAUSE: if (live) netSetMode(c->ip, "off", 1800); break;
@@ -465,11 +472,15 @@ void handleTouch() {
     // a slider moves only when the press starts on its knob; a tap anywhere else on the
     // bar does nothing. The knob keeps its offset from the finger, so it does not jump
     // to the finger either.
-    if (s_scr == S_DASH && sliderAllowed(s_pressId) && abs(x - knobX(s_pressId)) <= 24) {
-      s_dragId = s_pressId; s_dragActive = true;
-      s_dragOffset = knobX(s_dragId) - x;
-      s_dragVal = sliderValue(knobX(s_dragId)); s_dragSent = s_dragVal;
-      s_changed = true;
+    if (s_scr == S_DASH && sliderAllowed(s_pressId)) {
+      // read the knob before the drag is active: during a drag knobX() follows s_dragVal
+      int kx = knobX(s_pressId);
+      if (abs(x - kx) <= 24) {
+        s_dragOffset = kx - x;
+        s_dragVal = sliderValue(kx); s_dragSent = s_dragVal;
+        s_dragId = s_pressId; s_dragActive = true;
+        s_changed = true;
+      }
     }
   } else if (p && s_down) {
     if (s_swallow || !s_dragId) return;

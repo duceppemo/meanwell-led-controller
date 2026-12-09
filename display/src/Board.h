@@ -45,7 +45,7 @@ class CydDisplay : public lgfx::LGFX_Device {
     {
       auto c = m_touch.config();
       c.x_min = 0; c.x_max = 4095; c.y_min = 0; c.y_max = 4095;   // raw: Touch.cpp calibrates
-      c.pin_int = TP_IRQ;
+      c.pin_int = -1;        // the pen-detect line is checked in Touch.cpp, per the sensitivity setting
       c.bus_shared = false;
       c.offset_rotation = 0;
       c.spi_host = VSPI_HOST;
