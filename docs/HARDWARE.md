@@ -146,19 +146,25 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on 20 by 18 holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3, 5 V terminal J1 and driver terminal J2 along the bottom edge, with R1, R2, R3, Q1, C1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 and 5 V terminal J1 along the bottom edge, driver terminal J2 on the right edge, with R1, R2, R3, Q1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
-One controller per light bar on a 20 × 18 hole piece of 2.54 mm perfboard. It carries
-the open-collector stage from option A, the DS18B20 pull-up, a knob header and a 5 V input
-with a protection diode.
+One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
+2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
+It carries the open-collector stage from option A, the DS18B20 pull-up, a knob header and a
+5 V input with a protection diode, and fits the printed enclosure, which holds it with four
+M2 × 4 mm screws. Keep the dashed circles round the mounting holes free of parts and
+wires.
 Columns are lettered and rows numbered in the same way on both views, so a hole keeps its
 name when you flip the board.
 
 - Lay the wires with tinned copper wire or solder bridges, following the solder-side
   view. That view is mirrored left to right.
 - Mount the XIAO on female headers so it can be unplugged for flashing or replacement.
-- For a 2N7000 instead of the BC547, use the same holes with the flat face turned toward
-  the top edge, and change R1 to 100 Ω.
+- Q1 is a BC547 with its flat face toward the **top** edge. A 2N3904 or 2N7000 goes in the
+  same holes with the flat face toward the **bottom** edge, because their pins run the
+  other way; with a 2N7000, R1 becomes 100 Ω.
+- The earlier, larger layout had an optional 100 µF capacitor C1. This one leaves it out:
+  the XIAO has its own supply capacitors.
 - The Schottky diode D1 in series with J1 lets you plug in USB-C for flashing while J1 is
   powered, and protects against a reversed supply. The XIAO then runs at about 4.6 V,
   which its 3.3 V regulator handles.

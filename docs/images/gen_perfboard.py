@@ -1,17 +1,24 @@
-"""Generate docs/images/perfboard.svg: a single-channel XIAO ESP32-C3 controller on
-2.54 mm perfboard, component side and solder side, with a netlist check.
+"""Generate docs/images/perfboard.svg: a single-channel XIAO ESP32-C3 controller on a
+60 x 40 mm perfboard (20 x 14 holes, 2.54 mm, M2 mounting holes 56 x 36 mm apart),
+component side and solder side, with a netlist check.
 
 Usage: python gen_perfboard.py docs/images/perfboard.svg
 
 Holes are (column, row) from the top-left of the component side. Columns are lettered
-A.. and rows numbered 1.. in the drawing. The solder side is the same board flipped
+A-T and rows numbered 1-14 in the drawing. The solder side is the same board flipped
 left to right, so it is drawn mirrored.
 """
 import sys
 from xml.sax.saxutils import escape
 
 OUT = sys.argv[1]
-COLS, ROWS = 20, 18
+COLS, ROWS = 20, 14
+PITCH = 2.54
+BOARD_W, BOARD_H = 60.0, 40.0                    # mm
+MARGIN_X = (BOARD_W - (COLS - 1) * PITCH) / 2    # board edge to the first column, mm
+MARGIN_Y = (BOARD_H - (ROWS - 1) * PITCH) / 2
+MOUNT_INSET = 2.0                                # mounting hole centre from the edges, mm
+MOUNT_D = 2.4                                    # drawn hole diameter (M2)
 
 # ---------------------------------------------------------------- nets
 NET_COLOUR = {
@@ -27,16 +34,20 @@ TRACES = {
     'KA':   [[(2, 3), (0, 3)]],
     'KB':   [[(2, 4), (0, 4)]],
     'KSW':  [[(2, 5), (0, 5)]],
-    'GND':  [[(0, 7), (0, 17), (18, 17)], [(8, 2), (9, 2), (9, 17)],
-             [(3, 16), (3, 17)], [(18, 12), (18, 17)]],
-    '5V':   [[(8, 1), (10, 1), (10, 13)], [(13, 12), (10, 12)]],
-    'VIN':  [[(11, 16), (13, 16)]],             # J1 + to the anode of D1
-    '3V3':  [[(8, 3), (7, 3), (7, 16), (5, 16)], [(7, 9), (8, 9)], [(7, 11), (6, 11)],
-             [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)]],
-    '1W':   [[(2, 7), (2, 13), (4, 13), (4, 16)]],
-    'PWM':  [[(2, 2), (3, 2), (3, 0), (11, 0), (11, 10)]],
-    'BASE': [[(12, 9), (17, 9), (17, 12)], [(15, 10), (17, 10)]],
-    'DIM+': [[(16, 12), (16, 16)]],
+    'GND':  [[(0, 7), (0, 13), (19, 13), (19, 10)],          # J4, bus along the bottom, J2 DIM-
+             [(8, 2), (9, 2), (9, 13)],                       # XIAO GND, J1 GND
+             [(3, 12), (3, 13)],                              # J3 GND
+             [(15, 6), (15, 10), (19, 10)]],                  # Q1 emitter to DIM-
+    '5V':   [[(8, 1), (10, 1), (10, 10)]],                    # XIAO 5V down to D1's cathode
+    'VIN':  [[(14, 10), (14, 12), (11, 12)]],                 # D1 anode to J1 +
+    '3V3':  [[(8, 3), (7, 3), (7, 12), (5, 12)],              # under the XIAO, down to J3 VDD
+             [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)],      # J4 + via W1
+             [(6, 10), (7, 10)]],                             # R3
+    '1W':   [[(2, 7), (2, 11), (4, 11), (4, 12)]],
+    'PWM':  [[(2, 2), (3, 2), (3, 0), (11, 0), (11, 4)]],     # over the top of the XIAO to R1
+    'BASE': [[(15, 4), (15, 5), (16, 5), (16, 6)],            # R1 to Q1 base
+             [(11, 9), (11, 5), (15, 5)]],                    # R2 to the same node
+    'DIM+': [[(17, 6), (17, 8), (19, 8)]],
 }
 
 # component pins: name -> list of (hole, net or None for not connected, pin label)
@@ -51,15 +62,15 @@ PARTS = {
            ((0, 7), 'GND', 'GND')],
     # insulated wire on the component side, over the 1-Wire wire underneath
     'W1': [((1, 9), '3V3', ''), ((6, 9), '3V3', '')],
-    'J3': [((3, 16), 'GND', 'GND'), ((4, 16), '1W', 'DQ'), ((5, 16), '3V3', 'VDD')],
-    'R3': [((2, 11), '1W', ''), ((6, 11), '3V3', '')],
-    'R2': [((8, 9), '3V3', ''), ((12, 9), 'BASE', '')],
-    'R1': [((11, 10), 'PWM', ''), ((15, 10), 'BASE', '')],
-    'Q1': [((16, 12), 'DIM+', 'C'), ((17, 12), 'BASE', 'B'), ((18, 12), 'GND', 'E')],
-    'C1': [((9, 13), 'GND', '−'), ((10, 13), '5V', '+')],
-    'J1': [((9, 16), 'GND', 'GND'), ((11, 16), 'VIN', '+5V')],
-    'D1': [((13, 16), 'VIN', 'A'), ((13, 12), '5V', 'K')],   # Schottky, band (cathode) at row 13
-    'J2': [((16, 16), 'DIM+', 'DIM+'), ((18, 16), 'GND', 'DIM−')],
+    'J3': [((3, 12), 'GND', 'GND'), ((4, 12), '1W', 'DQ'), ((5, 12), '3V3', 'VDD')],
+    'R3': [((2, 10), '1W', ''), ((6, 10), '3V3', '')],
+    'R2': [((7, 9), '3V3', ''), ((11, 9), 'BASE', '')],      # bridges the GND and 5V wires
+    'R1': [((11, 4), 'PWM', ''), ((15, 4), 'BASE', '')],
+    # TO-92 with its flat face toward the top edge: E B C left to right for a BC547
+    'Q1': [((15, 6), 'GND', 'E'), ((16, 6), 'BASE', 'B'), ((17, 6), 'DIM+', 'C')],
+    'J1': [((9, 12), 'GND', 'GND'), ((11, 12), 'VIN', '+5V')],
+    'D1': [((14, 10), 'VIN', 'A'), ((10, 10), '5V', 'K')],   # band (cathode) toward the left
+    'J2': [((19, 8), 'DIM+', 'DIM+'), ((19, 10), 'GND', 'DIM−')],
 }
 
 
@@ -114,11 +125,19 @@ def check():
 check()
 
 # ---------------------------------------------------------------- drawing
-P = 20                       # px per 2.54 mm
-TOP = (66, 116)              # origin of hole (0,0), component side
-BOT = (530, 116)             # origin of the left-most drawn hole, solder side
+P = 18                                   # px per 2.54 mm
+MM = P / PITCH                           # px per mm
+BW, BH = BOARD_W * MM, BOARD_H * MM      # board size in px
+BX_TOP, BX_BOT, BY = 40, 40 + BW + 40, 104   # top-left corner of each board drawing
+TOP = (BX_TOP + MARGIN_X * MM, BY + MARGIN_Y * MM)   # hole A1, component side
+BOT = (BX_BOT + MARGIN_X * MM, BY + MARGIN_Y * MM)   # left-most hole column, solder side
 out = []
 w = out.append
+
+# mounting hole centres in grid units (may be outside the hole grid)
+MX = (MOUNT_INSET - MARGIN_X) / PITCH
+MY = (MOUNT_INSET - MARGIN_Y) / PITCH
+MOUNTS = [(MX, MY), (COLS - 1 - MX, MY), (MX, ROWS - 1 - MY), (COLS - 1 - MX, ROWS - 1 - MY)]
 
 
 def xy(view, c, r):
@@ -128,39 +147,40 @@ def xy(view, c, r):
 
 
 def board(view, title, sub):
-    ox, oy = TOP if view == 'top' else BOT
-    x0, y0 = ox - 0.8 * P, oy - 0.8 * P
-    bw, bh = (COLS - 1 + 1.6) * P, (ROWS - 1 + 1.6) * P
-    w(f'<text class="t h" x="{x0}" y="{oy - 52}">{escape(title)}</text>')
-    w(f'<text class="s" x="{x0}" y="{oy - 38}">{escape(sub)}</text>')
-    w(f'<rect x="{x0}" y="{y0}" width="{bw}" height="{bh}" rx="6" fill="#e9d7a5" stroke="#b08d3c" stroke-width="1.2"/>')
+    bx = BX_TOP if view == 'top' else BX_BOT
+    w(f'<text class="t h" x="{bx}" y="{BY - 34}">{escape(title)}</text>')
+    w(f'<text class="s" x="{bx}" y="{BY - 20}">{escape(sub)}</text>')
+    w(f'<rect x="{bx}" y="{BY}" width="{BW:.1f}" height="{BH:.1f}" rx="4" fill="#e9d7a5" stroke="#b08d3c" stroke-width="1.2"/>')
+    for c, r in MOUNTS:
+        x, y = xy(view, c, r)
+        w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{MOUNT_D / 2 * MM:.1f}" fill="#f6f8fa" stroke="#8a6d2b" stroke-width="1.2"/>')
+        w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{2.4 * MM:.1f}" fill="none" stroke="#b08d3c" stroke-width="0.8" stroke-dasharray="2 2"/>')
     for c in range(COLS):
-        x, _ = xy(view, c, 0)
-        w(f'<text class="g" x="{x}" y="{y0 - 5}" text-anchor="middle">{chr(65 + c)}</text>')
+        x, y = xy(view, c, 0)
+        w(f'<text class="g" x="{x}" y="{y - 0.72 * P:.1f}" text-anchor="middle">{chr(65 + c)}</text>')
     for r in range(ROWS):
-        _, y = xy(view, 0, r)
-        lx = x0 - 4
-        w(f'<text class="g" x="{lx}" y="{y + 3.5}" text-anchor="end">{r + 1}</text>')
+        x, y = xy(view, -0.75 if view == 'top' else COLS - 0.25, r)
+        w(f'<text class="g" x="{x:.1f}" y="{y + 3}" text-anchor="middle">{r + 1}</text>')
     for c in range(COLS):
         for r in range(ROWS):
             x, y = xy(view, c, r)
             if view == 'top':
-                w(f'<circle cx="{x}" cy="{y}" r="2.6" fill="#8a6d2b"/>')
+                w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.4" fill="#8a6d2b"/>')
             else:
-                w(f'<circle cx="{x}" cy="{y}" r="6" fill="#d9a441" stroke="#b07d1e" stroke-width="0.8"/>'
-                  f'<circle cx="{x}" cy="{y}" r="2.2" fill="#6b5420"/>')
+                w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5.4" fill="#d9a441" stroke="#b07d1e" stroke-width="0.8"/>'
+                  f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2" fill="#6b5420"/>')
 
 
 def traces(view):
     for net, polys in TRACES.items():
         col = NET_COLOUR[net]
         for poly in polys:
-            pts = ' '.join('%g,%g' % xy(view, c, r) for c, r in poly)
+            pts = ' '.join('%.1f,%.1f' % xy(view, c, r) for c, r in poly)
             if view == 'top':
                 w(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="2" '
                   f'stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>')
             else:
-                w(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="5.5" '
+                w(f'<polyline points="{pts}" fill="none" stroke="{col}" stroke-width="5" '
                   f'stroke-linecap="round" stroke-linejoin="round"/>')
 
 
@@ -169,24 +189,9 @@ def joints():
         for (c, r), net, _ in pins:
             x, y = xy('bot', c, r)
             if net is None:
-                w(f'<circle cx="{x}" cy="{y}" r="5" fill="#afb8c1" stroke="#6e7781" stroke-width="1"/>')
+                w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.6" fill="#afb8c1" stroke="#6e7781" stroke-width="1"/>')
             else:
-                w(f'<circle cx="{x}" cy="{y}" r="5.5" fill="#d0d7de" stroke="#57606a" stroke-width="1.2"/>')
-
-
-def resistor(part, value):
-    (a, _, _), (b, _, _) = PARTS[part]
-    x1, y = xy('top', *a)
-    x2, _ = xy('top', *b)
-    w(f'<path d="M{x1},{y} L{x2},{y}" stroke="#8c959f" stroke-width="2"/>')
-    bx, bl = (x1 + x2) / 2 - 24, 48
-    w(f'<rect x="{bx}" y="{y - 7}" width="{bl}" height="14" rx="6" fill="#e6c98f" stroke="#8a6d2b" stroke-width="1"/>')
-    for i, colour in enumerate(BANDS[value]):
-        w(f'<rect x="{bx + 9 + i * 7}" y="{y - 7}" width="4" height="14" fill="{colour}"/>')
-    w(f'<rect x="{bx + bl - 12}" y="{y - 7}" width="4" height="14" fill="#c69026"/>')
-    for c in (x1, x2):
-        w(f'<circle cx="{c}" cy="{y}" r="3.2" fill="#afb8c1" stroke="#57606a"/>')
-    w(f'<text class="lbl" x="{(x1 + x2) / 2}" y="{y - 10}" text-anchor="middle">{part} {escape(value)}</text>')
+                w(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="#d0d7de" stroke="#57606a" stroke-width="1.2"/>')
 
 
 BANDS = {  # 4-band colour code, gold tolerance drawn separately
@@ -196,110 +201,123 @@ BANDS = {  # 4-band colour code, gold tolerance drawn separately
 }
 
 
-def header(part, horizontal, sub=None):
+def resistor(part, value, label_below=False):
+    (a, _, _), (b, _, _) = PARTS[part]
+    x1, y = xy('top', *a)
+    x2, _ = xy('top', *b)
+    w(f'<path d="M{x1},{y} L{x2},{y}" stroke="#8c959f" stroke-width="2"/>')
+    bx, bl = (x1 + x2) / 2 - 22, 44
+    w(f'<rect x="{bx}" y="{y - 6}" width="{bl}" height="12" rx="5" fill="#e6c98f" stroke="#8a6d2b" stroke-width="1"/>')
+    for i, colour in enumerate(BANDS[value]):
+        w(f'<rect x="{bx + 8 + i * 6}" y="{y - 6}" width="3.5" height="12" fill="{colour}"/>')
+    w(f'<rect x="{bx + bl - 11}" y="{y - 6}" width="3.5" height="12" fill="#c69026"/>')
+    for c in (x1, x2):
+        w(f'<circle cx="{c}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
+    ly = y + 17 if label_below else y - 9
+    w(f'<text class="lbl" x="{(x1 + x2) / 2}" y="{ly}" text-anchor="middle">{part} {escape(value)}</text>')
+
+
+def header(part):
     pins = PARTS[part]
     xs = [xy('top', *h)[0] for h, _, _ in pins]
     ys = [xy('top', *h)[1] for h, _, _ in pins]
-    x0, x1, y0, y1 = min(xs) - 9, max(xs) + 9, min(ys) - 9, max(ys) + 9
+    x0, x1, y0, y1 = min(xs) - 8, max(xs) + 8, min(ys) - 8, max(ys) + 8
     w(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="2" fill="#24292f"/>')
-    for (h, _, label), x, y in zip(pins, xs, ys):
+    for x, y in zip(xs, ys):
         w(f'<rect x="{x - 2.5}" y="{y - 2.5}" width="5" height="5" fill="#d4a72c"/>')
     return x0, x1, y0, y1
 
 
 def terminal(part, label):
+    """2-way 5.08 mm screw terminal. Horizontal pins: wires enter from the bottom edge;
+    vertical pins: from the right edge."""
     (a, _, la), (b, _, lb) = PARTS[part]
-    xa, y = xy('top', *a)
-    xb, _ = xy('top', *b)
-    x0, x1 = xa - 0.95 * P, xb + 0.95 * P
-    y0, y1 = y - 1.1 * P, y + 1.75 * P
-    w(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="3" fill="#3fa266" stroke="#1a7f37" stroke-width="1.2"/>')
-    for x, l in ((xa, la), (xb, lb)):
-        w(f'<circle cx="{x}" cy="{y - 0.25 * P}" r="7" fill="#d0d7de" stroke="#57606a"/>'
-          f'<path d="M{x - 4.5},{y - 0.25 * P - 4.5} L{x + 4.5},{y - 0.25 * P + 4.5}" stroke="#57606a" stroke-width="1.6"/>')
-        w(f'<rect x="{x - 6}" y="{y1 - 9}" width="12" height="7" rx="1" fill="#1a5c37"/>')
-        w(f'<text class="tiny" x="{x}" y="{y + 0.68 * P}" text-anchor="middle" fill="#ffffff">{escape(l)}</text>')
-    w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y0 - 4}" text-anchor="middle">{escape(label)}</text>')
+    xa, ya = xy('top', *a)
+    xb, yb = xy('top', *b)
+    if ya == yb:   # along the bottom edge
+        x0, x1, y0, y1 = xa - 0.95 * P, xb + 0.95 * P, ya - 1.1 * P, ya + 1.75 * P
+        w(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="3" fill="#3fa266" stroke="#1a7f37" stroke-width="1.2"/>')
+        for x, l in ((xa, la), (xb, lb)):
+            w(f'<circle cx="{x}" cy="{ya - 0.25 * P}" r="6.5" fill="#d0d7de" stroke="#57606a"/>'
+              f'<path d="M{x - 4},{ya - 0.25 * P - 4} L{x + 4},{ya - 0.25 * P + 4}" stroke="#57606a" stroke-width="1.5"/>')
+            w(f'<rect x="{x - 5.5}" y="{y1 - 8}" width="11" height="6" rx="1" fill="#1a5c37"/>')
+            w(f'<text class="tiny" x="{x}" y="{ya + 0.72 * P}" text-anchor="middle" fill="#ffffff">{escape(l)}</text>')
+        w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y0 - 4}" text-anchor="middle">{escape(label)}</text>')
+    else:          # along the right edge
+        x0, x1, y0, y1 = xa - 1.1 * P, xa + 1.75 * P, ya - 0.95 * P, yb + 0.95 * P
+        w(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="3" fill="#3fa266" stroke="#1a7f37" stroke-width="1.2"/>')
+        for y, l in ((ya, la), (yb, lb)):
+            w(f'<circle cx="{xa + 0.25 * P}" cy="{y}" r="6.5" fill="#d0d7de" stroke="#57606a"/>'
+              f'<path d="M{xa + 0.25 * P - 4},{y - 4} L{xa + 0.25 * P + 4},{y + 4}" stroke="#57606a" stroke-width="1.5"/>')
+            w(f'<rect x="{x1 - 8}" y="{y - 5.5}" width="6" height="11" rx="1" fill="#1a5c37"/>')
+            w(f'<text class="tiny" x="{xa - 0.7 * P}" y="{y + 3}" text-anchor="middle" fill="#ffffff">{escape(l[:4])}</text>')
+        w(f'<text class="lbl" x="{x1 - 4}" y="{y0 - 5}" text-anchor="end">{escape(label)}</text>')
 
 
 def component_side():
     board('top', 'Component side', 'parts on top · dashed lines are the wires underneath')
     traces('top')
-    ox, oy = TOP
     # XIAO on female headers
     xl, yt = xy('top', 2, 1)
     xr, yb = xy('top', 8, 7)
     mx0, mx1 = xl - 0.5 * P, xr + 0.5 * P
     my0, my1 = yt - 1.13 * P, yb + 1.13 * P
     for x in (xl, xr):
-        w(f'<rect x="{x - 9}" y="{yt - 10}" width="18" height="{yb - yt + 20}" fill="#57606a"/>')
+        w(f'<rect x="{x - 8}" y="{yt - 9}" width="16" height="{yb - yt + 18}" fill="#57606a"/>')
     w(f'<rect x="{mx0}" y="{my0}" width="{mx1 - mx0}" height="{my1 - my0}" rx="5" fill="#24292f" fill-opacity="0.9"/>')
-    w(f'<rect x="{(mx0 + mx1) / 2 - 18}" y="{my0 - 6}" width="36" height="16" rx="5" fill="#afb8c1" stroke="#6e7781"/>')
-    w(f'<rect x="{(mx0 + mx1) / 2 - 30}" y="{my0 + 22}" width="60" height="44" rx="2" fill="#57606a" fill-opacity="0.8"/>')
-    w(f'<text x="{(mx0 + mx1) / 2}" y="{my0 + 41}" text-anchor="middle" font-size="9" font-weight="600" fill="#ffffff">XIAO</text>')
-    w(f'<text x="{(mx0 + mx1) / 2}" y="{my0 + 53}" text-anchor="middle" font-size="9" fill="#ffffff">ESP32-C3</text>')
-    w(f'<text x="{(mx0 + mx1) / 2}" y="{my1 - 8}" text-anchor="middle" font-size="9" fill="#afb8c1">U1 · USB-C up</text>')
+    w(f'<rect x="{(mx0 + mx1) / 2 - 16}" y="{my0 - 5}" width="32" height="14" rx="5" fill="#afb8c1" stroke="#6e7781"/>')
+    w(f'<rect x="{(mx0 + mx1) / 2 - 27}" y="{my0 + 20}" width="54" height="40" rx="2" fill="#57606a" fill-opacity="0.8"/>')
+    w(f'<text x="{(mx0 + mx1) / 2}" y="{my0 + 37}" text-anchor="middle" font-size="9" font-weight="600" fill="#ffffff">XIAO</text>')
+    w(f'<text x="{(mx0 + mx1) / 2}" y="{my0 + 49}" text-anchor="middle" font-size="9" fill="#ffffff">ESP32-C3</text>')
+    w(f'<text x="{(mx0 + mx1) / 2}" y="{my1 - 6}" text-anchor="middle" font-size="8" fill="#afb8c1">U1 · USB-C up</text>')
     for (c, r), net, label in PARTS['U1']:
         x, y = xy('top', c, r)
-        w(f'<circle cx="{x}" cy="{y}" r="3" fill="#d4a72c"/>')
-        dx, anchor = (8, 'start') if c == 2 else (-8, 'end')
+        w(f'<circle cx="{x}" cy="{y}" r="2.8" fill="#d4a72c"/>')
+        dx, anchor = (7, 'start') if c == 2 else (-7, 'end')
         fill = '#ffffff' if net else '#8c959f'
         w(f'<text class="tiny" x="{x + dx}" y="{y + 3}" text-anchor="{anchor}" fill="{fill}">{label}</text>')
     # J4 knob header, right-angle, pointing off the left edge
-    x0, x1, y0, y1 = header('J4', False)
-    for h, _, label in PARTS['J4']:
+    x0, x1, y0, y1 = header('J4')
+    for h, _, _ in PARTS['J4']:
         x, y = xy('top', *h)
-        w(f'<path d="M{x - 9},{y} L{x - 22},{y}" stroke="#d4a72c" stroke-width="3"/>')
-    w(f'<text class="lbl" x="{x0 - 26}" y="{y0 - 6}">J4 knob</text>')
-    for h, _, label in PARTS['J4']:
-        x, y = xy('top', *h)
+        w(f'<path d="M{x - 8},{y} L{x - 20},{y}" stroke="#d4a72c" stroke-width="3"/>')
+    w(f'<text class="lbl" x="{x0 - 14}" y="{y0 - 5}">J4 knob</text>')
     # J3 sensor header
-    x0, x1, y0, y1 = header('J3', True)
-    w(f'<text class="lbl" x="{(x0 + x1) / 2}" y="{y0 - 5}" text-anchor="middle">J3 DS18B20</text>')
-    for h, _, label in PARTS['J3']:
-        x, y = xy('top', *h)
-        w(f'<text class="tiny" x="{x}" y="{y1 + 10}" text-anchor="middle">{label}</text>')
+    x0, x1, y0, y1 = header('J3')
+    w(f'<text class="lbl" x="{(x0 + x1) / 2}" y="{y1 + 10}" text-anchor="middle">J3 DS18B20</text>')
     # W1: insulated wire on top, arching over the 1-Wire wire below
     xa, y = xy('top', 1, 9)
     xb, _ = xy('top', 6, 9)
-    w(f'<path d="M{xa},{y} C{xa + 10},{y + 16} {xb - 10},{y + 16} {xb},{y}" fill="none" stroke="#cf222e" '
-      f'stroke-width="4" stroke-linecap="round"/>')
+    w(f'<path d="M{xa},{y} C{xa + 10},{y - 14} {xb - 10},{y - 14} {xb},{y}" fill="none" stroke="#cf222e" '
+      f'stroke-width="3.5" stroke-linecap="round"/>')
     for x in (xa, xb):
-        w(f'<circle cx="{x}" cy="{y}" r="3.2" fill="#afb8c1" stroke="#57606a"/>')
-    w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y + 22}" text-anchor="middle">W1</text>')
+        w(f'<circle cx="{x}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
+    w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y - 13}" text-anchor="middle">W1</text>')
     resistor('R1', '1 kΩ')
     resistor('R2', '10 kΩ')
-    resistor('R3', '4.7 kΩ')
-    # Q1 TO-92, flat face toward the bottom edge: C B E left to right
-    xc, y = xy('top', 16, 12)
-    xe, _ = xy('top', 18, 12)
-    xm = (xc + xe) / 2
-    w(f'<path d="M{xm - 26},{y + 6} L{xm + 26},{y + 6} A27,27 0 0 0 {xm - 26},{y + 6} Z" fill="#24292f"/>')
+    resistor('R3', '4.7 kΩ', label_below=True)
+    # Q1 TO-92, flat face toward the top edge: E B C left to right (BC547)
+    xe, y = xy('top', 15, 6)
+    xc, _ = xy('top', 17, 6)
+    xm = (xe + xc) / 2
+    w(f'<path d="M{xm - 24},{y - 5} L{xm + 24},{y - 5} A25,25 0 0 1 {xm - 24},{y - 5} Z" fill="#24292f"/>')
     for (c, r), _, label in PARTS['Q1']:
         x, _ = xy('top', c, r)
-        w(f'<circle cx="{x}" cy="{y}" r="2.6" fill="#afb8c1"/>')
-        w(f'<text class="tiny" x="{x}" y="{y + 17}" text-anchor="middle">{label}</text>')
-    w(f'<text class="lbl" x="{xm}" y="{y - 26}" text-anchor="middle">Q1 BC547</text>')
-    w(f'<text class="tiny" x="{xm}" y="{y - 11}" text-anchor="middle" fill="#afb8c1">flat ↓</text>')
-    # C1 radial electrolytic, minus stripe toward GND (left)
-    xg, y = xy('top', 9, 13)
-    xp, _ = xy('top', 10, 13)
-    xm = (xg + xp) / 2
-    w(f'<circle cx="{xm}" cy="{y}" r="14" fill="#0b3d91" stroke="#24292f"/>')
-    w(f'<path d="M{xm - 7},{y - 11.6} A14,14 0 0 0 {xm - 7},{y + 11.6} Z" fill="#c9d1d9"/>')
-    w(f'<text x="{xm - 10.5}" y="{y + 3}" text-anchor="middle" font-size="9" font-weight="700" fill="#24292f">−</text>')
-    w(f'<text class="lbl" x="{xm + 18}" y="{y + 4}">C1</text>')
+        w(f'<circle cx="{x}" cy="{y}" r="2.4" fill="#afb8c1"/>')
+        w(f'<text class="tiny" x="{x}" y="{y - 8}" text-anchor="middle">{label}</text>')
+    w(f'<text class="lbl" x="{xm}" y="{y + 30}" text-anchor="middle">Q1 BC547</text>')
+    w(f'<text class="tiny" x="{xm}" y="{y + 12}" text-anchor="middle" fill="#afb8c1">flat ↑</text>')
+    # D1 axial Schottky lying along row 11, band (cathode) toward the left
+    xk, y = xy('top', 10, 10)
+    xa, _ = xy('top', 14, 10)
+    w(f'<path d="M{xk},{y} L{xa},{y}" stroke="#8c959f" stroke-width="2"/>')
+    w(f'<rect x="{(xk + xa) / 2 - 20}" y="{y - 6}" width="40" height="12" rx="5" fill="#24292f"/>')
+    w(f'<rect x="{(xk + xa) / 2 - 20}" y="{y - 6}" width="6" height="12" fill="#d0d7de"/>')
+    for x in (xk, xa):
+        w(f'<circle cx="{x}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
+    w(f'<text class="lbl" x="{(xk + xa) / 2}" y="{y - 9}" text-anchor="middle">D1</text>')
     terminal('J1', 'J1 5 V in')
-    # D1 axial Schottky, standing in column N between rows 13 and 17, band toward the top
-    x, ya = xy('top', 13, 16)
-    _, yk = xy('top', 13, 12)
-    w(f'<path d="M{x},{ya} L{x},{yk}" stroke="#8c959f" stroke-width="2"/>')
-    w(f'<rect x="{x - 7}" y="{(ya + yk) / 2 - 22}" width="14" height="44" rx="5" fill="#24292f"/>')
-    w(f'<rect x="{x - 7}" y="{(ya + yk) / 2 - 22}" width="14" height="7" fill="#d0d7de"/>')
-    for yy in (ya, yk):
-        w(f'<circle cx="{x}" cy="{yy}" r="3.2" fill="#afb8c1" stroke="#57606a"/>')
-    w(f'<text class="lbl" x="{x + 11}" y="{(ya + yk) / 2 + 4}">D1</text>')
-    terminal('J2', 'J2 to driver')
+    terminal('J2', 'J2 driver')
 
 
 def solder_side():
@@ -309,56 +327,62 @@ def solder_side():
     w(f'<rect x="{min(xl, xr) - 0.5 * P}" y="{yt - 1.13 * P}" width="{abs(xr - xl) + P}" height="{yb - yt + 2.26 * P}" '
       f'rx="5" fill="none" stroke="#57606a" stroke-width="1.2" stroke-dasharray="5 4"/>')
     xm, _ = xy('bot', 5, 0)
-    w(f'<text class="tiny" x="{xm}" y="{yt + 3.2 * P}" text-anchor="middle" fill="#57606a">XIAO</text>')
-    w(f'<text class="tiny" x="{xm}" y="{yt + 3.7 * P}" text-anchor="middle" fill="#57606a">above</text>')
+    w(f'<text class="tiny" x="{xm}" y="{yt + 3.15 * P}" text-anchor="middle" fill="#57606a">XIAO</text>')
+    w(f'<text class="tiny" x="{xm}" y="{yt + 3.65 * P}" text-anchor="middle" fill="#57606a">above</text>')
     traces('bot')
     joints()
-    # pin labels next to connector and XIAO joints
+
     def tag(c, r, text, side, dy=3.5):
         x, y = xy('bot', c, r)
-        dx, anchor = {'r': (9, 'start'), 'l': (-9, 'end')}[side]
+        dx, anchor = {'r': (8, 'start'), 'l': (-8, 'end')}[side]
         w(f'<text class="tiny" x="{x + dx}" y="{y + dy}" text-anchor="{anchor}">{escape(text)}</text>')
     for (c, r), net, label in PARTS['U1']:
         if net:
             tag(c, r, label, 'r' if c == 2 else 'l', dy=-5)
     for (c, r), _, label in PARTS['J4']:
-        tag(c, r, label, 'r')
-    x, y = xy('bot', 0, 2)
-    w(f'<text class="lbl" x="{x + 10}" y="{y + 4}">J4</text>')
-    for name, (c, r) in (('J3', (5.5, 14.5)), ('J1', (13, 16)), ('J2', (17, 15.5))):
+        tag(c, r, label, 'l')
+    for name, (c, r) in (('J4', (0, 2)), ('J3', (4, 13.65)), ('J1', (10, 13.65)), ('J2', (18.3, 9))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
-    for name, (c, r), dy in (('R1', (13, 10), 4), ('R2', (12, 8.5), 4), ('R3', (4, 11), 4), ('D1', (14, 14), 4),
-                             ('Q1', (17, 13.5), 4), ('C1', (8, 13), 4)):
+    for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4, 9.55)), ('D1', (12, 10.5)),
+                         ('Q1', (16, 7.55)), ('W1', (3.5, 8.55))):
         x, y = xy('bot', c, r)
-        w(f'<text class="lbl" x="{x}" y="{y + dy}" text-anchor="middle" fill="#57606a">{name}</text>')
+        w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle" fill="#57606a">{name}</text>')
 
 
-W, H = 960, 970
+W = int(BX_BOT + BW + 40)
+CARD_Y = int(BY + BH + 70)
+CARD_H = 350
+H = CARD_Y + CARD_H + 30
+CARD_W = (W - 80 - 20) / 2
 w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
   f'font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
-w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 20 by 18 hole piece of 2.54 mm perfboard. '
-  'Component side: XIAO on female headers at the top left with USB-C at the top edge, knob header J4 on the left edge, '
-  'DS18B20 header J3, 5 V input terminal J1 and driver terminal J2 along the bottom edge, R1 1 kOhm, R2 10 kOhm, '
-  'R3 4.7 kOhm, Q1 BC547, C1 100 uF and a Schottky diode D1 after J1. Solder side: the same board flipped left to right with every wire coloured by net.</desc>')
+w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes '
+  '(A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
+  'top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal '
+  'J1 along the bottom edge, driver terminal J2 on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
+  'with its flat face toward the top edge, a Schottky diode D1 after J1 and one insulated wire W1. Solder side: the '
+  'same board flipped left to right with every wire coloured by net.</desc>')
 w('''<defs><style>
   .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
   .t{fill:#1f2328}
   .h{font-weight:600;font-size:14px}
   .s{fill:#57606a;font-size:11px}
-  .g{fill:#8c959f;font-size:8px;font-family:ui-monospace, Consolas, monospace}
-  .lbl{fill:#1f2328;font-size:10px;font-weight:600}
-  .tiny{fill:#1f2328;font-size:8px;font-family:ui-monospace, Consolas, monospace}
+  .g{fill:#8c959f;font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
+  .lbl{fill:#1f2328;font-size:9.5px;font-weight:600}
+  .tiny{fill:#1f2328;font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
 </style></defs>''')
 w(f'<rect width="{W}" height="{H}" fill="#f6f8fa" rx="12"/>')
 w('<text class="t" x="40" y="30" font-weight="600" font-size="16">Perfboard prototype: one XIAO ESP32-C3, one driver</text>')
+w('<text class="s" x="40" y="48">60 × 40 mm board, 20 × 14 holes (A–T, 1–14), M2 mounting holes 56 × 36 mm apart '
+  '(dashed circle: keep clear for the screw head)</text>')
 
 component_side()
 solder_side()
 
 # legend
-lx, ly = 40, 504
+lx, ly = 40, int(BY + BH + 26)
 w(f'<text class="s" x="{lx}" y="{ly}">Wires:</text>')
 x = lx + 44
 for net, name in NET_NAME:
@@ -366,31 +390,30 @@ for net, name in NET_NAME:
     w(f'<text class="s" x="{x + 24}" y="{ly}">{escape(name)}</text>')
     x += 24 + 7 * len(name) + 18
 w(f'<text class="s" x="{lx}" y="{ly + 18}">Grey joints on the XIAO are unused pins: solder the header pin but run no wire to it. '
-  'Resistor bodies and the XIAO bridge over the wires below them.</text>')
+  'Resistor and diode bodies and the XIAO bridge over the wires below them.</text>')
 
 # parts card
-cy = 542
-w(f'<rect class="box" x="40" y="{cy}" width="430" height="410" rx="8"/>')
+cy = CARD_Y
+w(f'<rect class="box" x="40" y="{cy}" width="{CARD_W}" height="{CARD_H}" rx="8"/>')
 w(f'<text class="t h" x="56" y="{cy + 24}">Parts</text>')
 rows = [
     ('U1', 'Seeed XIAO ESP32-C3, on 2 × 1×7 female headers'),
-    ('Q1', 'BC547 NPN, flat face toward the bottom edge'),
-    ('', 'or 2N7000: same holes, flat face toward the top,'),
-    ('', 'and R1 becomes 100 Ω'),
+    ('Q1', 'BC547 NPN, flat face toward the top edge'),
+    ('', 'or 2N3904 / 2N7000: same holes, flat face toward'),
+    ('', 'the bottom edge; with a 2N7000, R1 becomes 100 Ω'),
     ('R1', '1 kΩ ¼ W, PWM to base'),
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
     ('R3', '4.7 kΩ ¼ W, 1-Wire pull-up'),
-    ('C1', '100 µF 10 V electrolytic, 2.5 mm pitch, optional'),
-    ('D1', '1N5819 Schottky, band toward the top edge'),
+    ('D1', '1N5819 Schottky, band toward the left (XIAO)'),
     ('J1', '2-way screw terminal 5.08 mm, 5 V supply'),
     ('J2', '2-way screw terminal 5.08 mm, to DIM+ / DIM−'),
     ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
     ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
     ('W1', 'insulated wire on top, 3.3 V to J4 +'),
-    ('', 'Perfboard 2.54 mm, 20 × 18 holes (51 × 46 mm),'),
-    ('', 'tinned copper wire 0.5 mm for the wires'),
+    ('', '60 × 40 mm perfboard, 20 × 14 holes; tinned wire'),
+    ('', '4 × M2 × 4 mm screws to the enclosure base'),
 ]
-y = cy + 48
+y = cy + 46
 for ref, text in rows:
     if ref:
         w(f'<text class="t" x="56" y="{y}" font-size="12" font-weight="600">{ref}</text>')
@@ -398,32 +421,33 @@ for ref, text in rows:
     y += 21
 
 # build card
-w(f'<rect class="box" x="490" y="{cy}" width="430" height="410" rx="8"/>')
-w(f'<text class="t h" x="506" y="{cy + 24}">Build and check</text>')
+bx = 40 + CARD_W + 20
+w(f'<rect class="box" x="{bx}" y="{cy}" width="{CARD_W}" height="{CARD_H}" rx="8"/>')
+w(f'<text class="t h" x="{bx + 16}" y="{cy + 24}">Build and check</text>')
 steps = [
     ('1', 'Solder the two female headers first and plug the XIAO'),
     ('', 'in last, so it can come out for flashing or replacement.'),
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
-    ('3', 'Fit W1, R1–R3, D1, Q1, C1 (stripe = −), headers, terminals.'),
+    ('', 'Keep the dashed circles round the mounting holes clear.'),
+    ('3', 'Fit W1, R1–R3, D1, Q1, the headers and terminals.'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
     ('', 'no short between 5 V, 3.3 V and GND, and none between'),
     ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
     ('5', 'Power from J1 or USB-C; D1 makes both at once safe.'),
     ('6', 'J2: DIM+ to DIM+, DIM− to DIM−. Never the LED output.'),
     ('7', 'Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).'),
-    ('', 'The knob and 1-Wire pins already match the xiao-c3 build.'),
     ('', 'J4 + feeds a KY-040 module; a bare encoder leaves it free.'),
     ('', 'Relay: D7 is free; wire a module to it by hand if needed.'),
 ]
-y = cy + 48
+y = cy + 46
 for n, text in steps:
     if n:
-        w(f'<text class="t" x="506" y="{y}" font-size="12" font-weight="600">{n}</text>')
-    w(f'<text class="t" x="524" y="{y}" font-size="12">{escape(text)}</text>')
+        w(f'<text class="t" x="{bx + 16}" y="{y}" font-size="12" font-weight="600">{n}</text>')
+    w(f'<text class="t" x="{bx + 34}" y="{y}" font-size="12">{escape(text)}</text>')
     y += 21
 
 w('</svg>')
 with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
     f.write('\n'.join(out) + '\n')
-print('wrote', OUT)
+print('wrote', OUT, f'{W}x{H}')
