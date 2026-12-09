@@ -146,7 +146,7 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 and optional 5 V terminal J1 along the bottom edge, two holes J2 on the right edge for the wires of the RJ12 jack, with R1, R2, R3, Q1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 at the bottom edge, two holes J2 on the right edge for the wires of the RJ12 jack, shaded zones where the RJ12 jack and the encoder reach over the board, with R1, R2, R3, Q1, diode D1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
 2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
@@ -160,11 +160,15 @@ solder side: seen from the component side, A is on the right. The XIAO sits in c
 enclosure's back wall.
 
 - **Power:** a 5 V USB supply (the BOM lists the Raspberry Pi one) plugs into the XIAO's
-  USB-C through the back wall. J1 and D1 are optional, only for wiring 5 V in instead.
+  USB-C through the back wall. There is no screw terminal for power: the board is 4.6 mm
+  above the enclosure floor, and a terminal would hit the encoder behind the front wall.
 - **Driver:** the dimming pair leaves through an RJ12 panel jack in the right wall. Its two
   wires solder into the J2 holes (DIM+ above, DIM− below). Telephone cables are often
   reversed end to end (pin 1 to pin 6), so before connecting the driver, check with a
   meter which pin at the far end is DIM+ (the collector of Q1) and which is DIM− (GND).
+- **Keep-out zones:** the RJ12 jack's body sits only about 2 mm above the board over the
+  right-front corner (shaded in the drawing), and the encoder's body reaches the front edge
+  in the middle. Keep both areas free of anything taller than the wires.
 Columns are lettered and rows numbered in the same way on both views, so a hole keeps its
 name when you flip the board.
 
@@ -176,9 +180,6 @@ name when you flip the board.
   other way; with a 2N7000, R1 becomes 100 Ω.
 - The earlier, larger layout had an optional 100 µF capacitor C1. This one leaves it out:
   the XIAO has its own supply capacitors.
-- If you fit J1 and D1, the Schottky diode lets USB-C and J1 be connected at the same
-  time and protects against a reversed supply. The XIAO then runs at about 4.6 V from J1,
-  which its 3.3 V regulator handles.
 - The knob header J4 has a + pin at 3.3 V for a KY-040 module, fed through the insulated
   wire W1 on the component side. A bare encoder leaves it free.
 - There is no relay header. D7 is free if you want to wire a relay module by hand.

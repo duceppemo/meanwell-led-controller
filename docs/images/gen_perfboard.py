@@ -27,7 +27,7 @@ NET_COLOUR = {
     'BASE': '#8c959f', 'DIM+': '#8250df', '1W': '#0969da',
     'KA': '#1a7f37', 'KB': '#1a7f37', 'KSW': '#1a7f37',
 }
-NET_NAME = [('GND', 'GND'), ('3V3', '3.3 V'), ('5V', '5 V'), ('PWM', 'PWM (D1)'),
+NET_NAME = [('GND', 'GND'), ('3V3', '3.3 V'), ('PWM', 'PWM (D1)'),
             ('BASE', 'Q1 base'), ('DIM+', 'DIM+'), ('1W', '1-Wire (D6)'), ('KA', 'knob D2–D4')]
 
 # wires on the solder side: polylines through hole centres, orthogonal segments only
@@ -36,11 +36,9 @@ TRACES = {
     'KB':   [[(2, 4), (0, 4)]],
     'KSW':  [[(2, 5), (0, 5)]],
     'GND':  [[(0, 7), (0, 13), (19, 13), (19, 10)],          # J4, bus along the bottom, J2 DIM-
-             [(8, 2), (9, 2), (9, 13)],                       # XIAO GND, J1 GND
+             [(8, 2), (9, 2), (9, 13)],                       # XIAO GND to the bus
              [(3, 12), (3, 13)],                              # J3 GND
              [(15, 6), (15, 10), (19, 10)]],                  # Q1 emitter to DIM-
-    '5V':   [[(8, 1), (10, 1), (10, 10)]],                    # XIAO 5V down to D1's cathode
-    'VIN':  [[(14, 10), (14, 12), (11, 12)]],                 # D1 anode to J1 +
     '3V3':  [[(8, 3), (7, 3), (7, 12), (5, 12)],              # under the XIAO, down to J3 VDD
              [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)],      # J4 + via W1
              [(6, 10), (7, 10)]],                             # R3
@@ -55,7 +53,7 @@ TRACES = {
 XL = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6']
 XR = ['5V', 'GND', '3V3', 'D10', 'D9', 'D8', 'D7']
 XL_NET = {'D1': 'PWM', 'D2': 'KA', 'D3': 'KB', 'D4': 'KSW', 'D6': '1W'}
-XR_NET = {'5V': '5V', 'GND': 'GND', '3V3': '3V3'}
+XR_NET = {'GND': 'GND', '3V3': '3V3'}   # 5V unused: power comes in through the USB-C
 PARTS = {
     'U1': [((2, i + 1), XL_NET.get(n), n) for i, n in enumerate(XL)]
         + [((8, i + 1), XR_NET.get(n), n) for i, n in enumerate(XR)],
@@ -69,8 +67,6 @@ PARTS = {
     'R1': [((11, 4), 'PWM', ''), ((15, 4), 'BASE', '')],
     # TO-92 with its flat face toward the top edge: E B C left to right for a BC547
     'Q1': [((15, 6), 'GND', 'E'), ((16, 6), 'BASE', 'B'), ((17, 6), 'DIM+', 'C')],
-    'J1': [((9, 12), 'GND', 'GND'), ((11, 12), 'VIN', '+5V')],
-    'D1': [((14, 10), 'VIN', 'A'), ((10, 10), '5V', 'K')],   # band (cathode) toward the left
     'J2': [((19, 8), 'DIM+', 'DIM+'), ((19, 10), 'GND', 'DIM−')],   # wires to the RJ12 panel jack
 }
 
@@ -259,8 +255,29 @@ def terminal(part, label):
         w(f'<text class="lbl" x="{x1 - 4}" y="{y0 - 5}" text-anchor="end">{escape(label)}</text>')
 
 
+# Areas the enclosure parts reach down into (from the STEP: board top at z 4.6 mm).
+# RJ12 jack: right-wall opening y -19..-4 mm, from z 6.5 mm, so only ~2 mm of headroom;
+# drawn for a jack up to ~26 mm deep. Encoder: front wall, centred, body behind the wall.
+KEEP_OUT = [
+    ('RJ12 jack above: nothing over 2 mm tall', (12.4, 7.6, 19.6, 13.6)),
+    ('encoder', (7.1, 13.1, 11.9, 14.3)),
+]
+
+
+def keep_out(view):
+    for label, (c0, r0, c1, r1) in KEEP_OUT:
+        xa, ya = xy(view, c0, r0)
+        xb, yb = xy(view, c1, r1)
+        x0, x1 = min(xa, xb), max(xa, xb)
+        w(f'<rect x="{x0:.1f}" y="{ya:.1f}" width="{x1 - x0:.1f}" height="{yb - ya:.1f}" rx="3" '
+          f'fill="#8250df" fill-opacity="0.08" stroke="#8250df" stroke-width="1" stroke-dasharray="4 3"/>')
+        if view == 'top':
+            w(f'<text class="tiny" x="{(x0 + x1) / 2:.1f}" y="{yb - 3:.1f}" text-anchor="middle" fill="#6639ba">{escape(label)}</text>')
+
+
 def component_side():
     board('top', 'Component side', 'parts on top · dashed lines are the wires underneath')
+    keep_out('top')
     traces('top')
     # XIAO on female headers
     xl, yt = xy('top', 2, 1)
@@ -312,16 +329,6 @@ def component_side():
         w(f'<text class="tiny" x="{x}" y="{y - 8}" text-anchor="middle">{label}</text>')
     w(f'<text class="lbl" x="{xm}" y="{y + 30}" text-anchor="middle">Q1 BC547</text>')
     w(f'<text class="tiny" x="{xm}" y="{y + 12}" text-anchor="middle" fill="#afb8c1">flat ↑</text>')
-    # D1 axial Schottky lying along row 11, band (cathode) toward the left
-    xk, y = xy('top', 10, 10)
-    xa, _ = xy('top', 14, 10)
-    w(f'<path d="M{xk},{y} L{xa},{y}" stroke="#8c959f" stroke-width="2"/>')
-    w(f'<rect x="{(xk + xa) / 2 - 20}" y="{y - 6}" width="40" height="12" rx="5" fill="#24292f"/>')
-    w(f'<rect x="{(xk + xa) / 2 - 20}" y="{y - 6}" width="6" height="12" fill="#d0d7de"/>')
-    for x in (xk, xa):
-        w(f'<circle cx="{x}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
-    w(f'<text class="lbl" x="{(xk + xa) / 2}" y="{y - 9}" text-anchor="middle">D1</text>')
-    terminal('J1', 'J1 5 V in (optional)')
     # J2: two holes for the wires from the RJ12 panel jack in the enclosure's right wall
     for (c, r), _, l in PARTS['J2']:
         x, y = xy('top', c, r)
@@ -342,6 +349,7 @@ def solder_side():
     xm, _ = xy('bot', 5, 0)
     w(f'<text class="tiny" x="{xm}" y="{yt + 3.15 * P}" text-anchor="middle" fill="#57606a">XIAO</text>')
     w(f'<text class="tiny" x="{xm}" y="{yt + 3.65 * P}" text-anchor="middle" fill="#57606a">above</text>')
+    keep_out('bot')
     traces('bot')
     joints()
 
@@ -354,10 +362,10 @@ def solder_side():
             tag(c, r, label, 'r' if c == 2 else 'l', dy=-5)
     for (c, r), _, label in PARTS['J4']:
         tag(c, r, label, 'l')
-    for name, (c, r) in (('J4', (0, 2)), ('J3', (4, 13.65)), ('J1', (10, 13.65)), ('J2', (18.3, 9))):
+    for name, (c, r) in (('J4', (0, 2)), ('J3', (4, 13.65)), ('J2', (18.3, 9))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
-    for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4, 9.55)), ('D1', (12, 10.5)),
+    for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4, 9.55)),
                          ('Q1', (16, 7.55)), ('W1', (3.5, 8.55))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle" fill="#57606a">{name}</text>')
@@ -374,8 +382,8 @@ w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
 w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes '
   '(A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
   'top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal '
-  'J1 (optional) along the bottom edge, two holes J2 for the RJ12 jack wires on the right edge, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
-  'with its flat face toward the top edge, a Schottky diode D1 after J1 and one insulated wire W1. Solder side: the '
+  'two holes J2 for the RJ12 jack wires on the right edge, power through the XIAO USB-C, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
+  'with its flat face toward the top edge and one insulated wire W1. A shaded zone marks where the RJ12 jack sits above the board. Solder side: the '
   'same board flipped left to right with every wire coloured by net.</desc>')
 w('''<defs><style>
   .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
@@ -418,8 +426,6 @@ rows = [
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
     ('R3', '4.7 kΩ ¼ W, 1-Wire pull-up'),
     ('J2', 'two holes: wires from the RJ12 panel jack (DIM+ / DIM−)'),
-    ('J1', 'optional: 5.08 mm terminal, only to wire 5 V in'),
-    ('D1', 'optional with J1: 1N5819, band toward the left'),
     ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
     ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
     ('W1', 'insulated wire on top, 3.3 V to J4 +'),
@@ -444,9 +450,9 @@ steps = [
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
     ('', 'Keep the dashed circles round the mounting holes clear.'),
-    ('3', 'Fit W1, R1–R3, Q1, the headers (and J1 + D1 if wanted).'),
+    ('3', 'Fit W1, R1–R3, Q1 and the headers.'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
-    ('', 'no short between 5 V, 3.3 V and GND, and none between'),
+    ('', 'no short between 3.3 V and GND, and none between'),
     ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
     ('5', 'Power: 5 V USB supply into the XIAO through the back wall.'),
     ('6', 'J2: RJ12 wires. Phone cables are often reversed, so check'),
