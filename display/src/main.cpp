@@ -51,6 +51,7 @@ void setup() {
   uiBegin();
   netSetOtaHooks(otaStart, otaProgress, otaError);
   netBegin();   // before calibration, so Wi-Fi comes up even if the touch panel is faulty
+  touchSetIdleHook(netLoop);   // and the setup portal and OTA keep running while it waits
   if (!touchBegin() && !touchCalibrate()) Serial.println("no touch calibration: type 'cal' to try again");
 }
 

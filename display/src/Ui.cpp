@@ -31,6 +31,7 @@ Controller s_list[MAX_CTRL];
 int s_n = 0, s_sel = 0;
 IPAddress s_selIp;
 char s_msg[64] = "";                 // one-line feedback on the settings screen
+uint32_t s_msgAt = 0;                // when it was set: it gives way to the pressure line after 5 s
 uint32_t s_wifiArmUntil = 0;         // "Wi-Fi setup" needs a second tap within 4 s
 
 // visible channel rows: indexes of enabled channels, at most 3, plus how many more exist
@@ -51,7 +52,7 @@ float s_dragVal = 0, s_dragSent = -1; uint32_t s_dragSentAt = 0;
 uint32_t s_lastTouch = 0; bool s_dimmed = false;
 
 // text cache: redraw a slot only when its text changes, so nothing flickers
-char s_cache[32][56];
+char s_cache[32][80];
 
 const int BAR_X = 14, BAR_W = 292;
 const int ROW_Y0 = 66, ROW_H = 32, MASTER_Y = 164, BTN_Y = 200, BTN_H = 36;
@@ -95,7 +96,7 @@ void fit(const char* s, char* out, size_t n, const lgfx::IFont* font, int maxW) 
 
 void text(int slot, int x, int y, int w, int h, const char* s, uint16_t fg, uint16_t bg,
           Datum datum = Datum::middle_left, const lgfx::IFont* font = nullptr) {
-  char key[56];
+  char key[80];
   snprintf(key, sizeof(key), "%04X%04X%d%s", fg, bg, font == F_BIG, s);
   if (slot >= 0 && !strcmp(s_cache[slot], key)) return;
   if (slot >= 0) strlcpy(s_cache[slot], key, sizeof(s_cache[slot]));
@@ -331,7 +332,7 @@ void searchFull() {
   gfx->fillScreen(BG);
   text(-1, 0, 30, 320, 30, "Looking for controllers", FG, BG, Datum::middle_center, F_BIG);
   char ss[40]; ascii(netSsid().c_str(), ss, sizeof(ss));
-  String l1 = String("on ") + ss + "  (panel " + netIp() + ")";
+  String l1 = String("Panel ") + netIp() + " on " + ss;
   const char* l[] = { l1.c_str(), "Controllers must be on the same network." };
   lines(l, 2, 74);
   button(20, 170, 130, 40, "Search again", B_RESCAN);
@@ -343,7 +344,7 @@ void settingsInfo() {
   ascii(netSsid().c_str(), ss, sizeof(ss));
   int online = 0; for (int i = 0; i < s_n; i++) online += s_list[i].online;
   snprintf(l[0], sizeof(l[0]), "Panel: %s   firmware %s", netPanelName().c_str(), PANEL_VERSION);
-  snprintf(l[1], sizeof(l[1]), "Wi-Fi: %s   %s", ss, netIp().c_str());
+  snprintf(l[1], sizeof(l[1]), "Wi-Fi: %s   %s", netIp().c_str(), ss);
   snprintf(l[2], sizeof(l[2]), "Controllers: %d known, %d answering", s_n, online);
   // a message after an action, otherwise the pressure of the last touch against the level
   if (s_msg[0]) snprintf(l[3], sizeof(l[3]), "%s", s_msg);
@@ -431,12 +432,13 @@ void action(uint8_t id) {
     case B_NEXT: if (s_n > 1) netSelectIp(s_list[(s_sel + 1) % s_n].ip); break;
     case B_SETTINGS: s_settings = true; s_msg[0] = 0; break;
     case B_BACK: s_settings = false; break;
-    case B_RESCAN: netRescan(); snprintf(s_msg, sizeof(s_msg), "Searching ..."); s_changed = true; break;
+    case B_RESCAN: netRescan(); snprintf(s_msg, sizeof(s_msg), "Searching ..."); s_msgAt = millis(); s_changed = true; break;
     case B_CAL:
       snprintf(s_msg, sizeof(s_msg), touchCalibrate() ? "Touch calibrated" : "Calibration failed, old one kept");
+      s_msgAt = millis();
       uiInvalidate();
       break;
-    case B_FORGET: snprintf(s_msg, sizeof(s_msg), "Forgot %d controller(s)", netForgetOffline()); s_changed = true; break;
+    case B_FORGET: snprintf(s_msg, sizeof(s_msg), "Forgot %d controller(s)", netForgetOffline()); s_msgAt = millis(); s_changed = true; break;
     case B_WIFI:
       if (s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) > 0) {
         s_wifiArmUntil = 0; s_settings = false;
@@ -489,7 +491,9 @@ void handleTouch() {
   } else if (p && s_down) {
     if (s_swallow || !s_dragId) return;
     if (!sliderAllowed(s_dragId)) { cancelDrag(); return; }   // e.g. the mode left Manual mid-drag
-    float v = sliderValue(x + s_dragOffset);
+    // the knob keeps its offset from the finger, except at the ends of the bar, so 0 and
+    // 100 % stay reachable however far off-centre the finger landed
+    float v = x <= BAR_X ? 0.0f : x >= BAR_X + BAR_W ? 100.0f : sliderValue(x + s_dragOffset);
     if ((int)v != (int)s_dragVal) { s_dragVal = v; s_changed = true; sendDrag(false); }
   } else if (!p && s_down) {
     s_down = false;
@@ -507,6 +511,7 @@ void backlight() {
   // setup screen stays bright while someone is configuring the panel.
   static uint8_t level = 255;
   uint32_t idle = millis() - s_lastTouch;
+  if (idle > 300000) { s_lastTouch = millis() - 300000; idle = 300000; }   // never let it wrap (49.7 days)
   uint8_t want = s_scr == S_SETUP || idle < 60000 ? 255 : idle < 300000 ? 30 : 0;
   s_dimmed = want < 255;
   if (want != level) { level = want; ledcWrite(TFT_BL, want); }
@@ -559,7 +564,7 @@ void uiLoop() {
               : s_settings ? S_SETTINGS
               : ns == NetState::Connecting ? S_CONNECTING
               : s_n == 0 ? S_SEARCH : S_DASH;
-  if (want != s_scr) { s_scr = want; s_full = true; }
+  if (want != s_scr) { s_scr = want; s_full = true; cancelDrag(); s_pressId = 0; }   // no drag survives a screen change
   if (s_scr == S_DASH && cur()) {
     const Controller& c = *cur();
     int oldMore = s_more, oldRows[3] = { s_rows[0], s_rows[1], s_rows[2] };
@@ -570,6 +575,7 @@ void uiLoop() {
   if (s_wifiArmUntil && (int32_t)(s_wifiArmUntil - millis()) <= 0) { s_wifiArmUntil = 0; s_full = true; }
   static int shownPressure = -1;   // keep the settings pressure line live
   if (s_scr == S_SETTINGS && touchLastPressure() != shownPressure) { shownPressure = touchLastPressure(); s_changed = true; }
+  if (s_msg[0] && millis() - s_msgAt > 5000) { s_msg[0] = 0; if (s_scr == S_SETTINGS) s_changed = true; }
 
   if (s_full) { drawFull(); s_full = false; s_changed = false; }
   else if (s_changed) {

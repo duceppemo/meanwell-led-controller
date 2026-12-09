@@ -6,6 +6,7 @@
 bool touchBegin();              // load calibration or import the bring-up test's; false if none
 bool touchCalibrate();          // guided calibration; keeps the previous one if it fails
 bool touchCalibrated();
+void touchSetIdleHook(void (*fn)());   // called every 10 ms while calibration waits
 // Touch pressure needed for a touch to count, five levels from Extra light to Extra firm,
 // read from the XPT2046's own pressure measurement. Saved in NVS.
 static const uint8_t TOUCH_LEVELS = 5;

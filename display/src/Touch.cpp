@@ -94,28 +94,53 @@ static void save() {
   p.end();
 }
 
+// Calibration blocks the UI loop for up to a minute; this keeps the network side (setup
+// portal, OTA, Wi-Fi retries) running meanwhile.
+static void (*s_idle)() = nullptr;
+void touchSetIdleHook(void (*fn)()) { s_idle = fn; }
+static void pause10() { if (s_idle) s_idle(); delay(10); }
+
+// A finger counts as lifted once the panel has read "no touch" for LIFT_MS in a row: on a
+// light level, the pressure of a finger still down can dip below it for one sample.
+static const uint32_t LIFT_MS = 60;
+static bool waitLift(uint32_t timeoutMs) {
+  lgfx::touch_point_t tp;
+  uint32_t t0 = millis(), freeSince = millis();
+  while (millis() - freeSince < LIFT_MS) {
+    if (rawTouch(&tp)) freeSince = millis();
+    if (millis() - t0 > timeoutMs) return false;
+    pause10();
+  }
+  return true;
+}
+
+enum Press { P_OK, P_TIMEOUT, P_SHORT };
+
 // Wait for one press and return its raw position, averaged while the finger is down,
 // leaving out the first and last samples (resistive panels read skewed while pressing
-// and lifting). False after TAP_TIMEOUT_MS without a tap.
-static bool readPress(int32_t& rx, int32_t& ry) {
+// and lifting). P_TIMEOUT after TAP_TIMEOUT_MS without a tap; P_SHORT for a tap too short
+// to measure, which the caller asks for again.
+static Press readPress(int32_t& rx, int32_t& ry) {
   lgfx::touch_point_t tp;
-  uint32_t t0 = millis();
-  while (rawTouch(&tp)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
+  if (!waitLift(TAP_TIMEOUT_MS)) return P_TIMEOUT;
   delay(150);
-  t0 = millis();
-  while (!rawTouch(&tp)) { if (millis() - t0 > TAP_TIMEOUT_MS) return false; delay(10); }
+  uint32_t t0 = millis();
+  while (!rawTouch(&tp)) { if (millis() - t0 > TAP_TIMEOUT_MS) return P_TIMEOUT; pause10(); }
   delay(40);
   int32_t xs[64], ys[64]; int n = 0;
-  while (rawTouch(&tp)) {
-    if (n < 64) { xs[n] = tp.x; ys[n] = tp.y; n++; }
-    delay(10);
+  uint32_t freeSince = 0;
+  while (true) {   // read until lifted, bridging single dropouts
+    if (rawTouch(&tp)) { freeSince = 0; if (n < 64) { xs[n] = tp.x; ys[n] = tp.y; n++; } }
+    else if (!freeSince) freeSince = millis();
+    else if (millis() - freeSince >= LIFT_MS) break;
+    pause10();
   }
-  if (n == 0) { rx = tp.x; ry = tp.y; return true; }
+  if (n == 0) return P_SHORT;
   int from = n > 4 ? 1 : 0, to = n > 4 ? n - 1 : n;
   int64_t sx = 0, sy = 0;
   for (int i = from; i < to; i++) { sx += xs[i]; sy += ys[i]; }
   rx = sx / (to - from); ry = sy / (to - from);
-  return true;
+  return P_OK;
 }
 
 static void screen(int W, int H, int px, int py, const char* name, int i, int attempt) {
@@ -137,8 +162,9 @@ static void screen(int W, int H, int px, int py, const char* name, int i, int at
   gfx->drawCircle(px, py, 6, rgb(0xff6b6b));
 }
 
-// One guided run. False if a tap timed out or the taps do not form a rectangle.
-static bool runOnce(TouchCal& c, int attempt) {
+// One guided run: P_OK, P_TIMEOUT if nobody tapped, P_SHORT if the taps do not form a
+// rectangle.
+static Press runOnce(TouchCal& c, int attempt) {
   int W = gfx->width(), H = gfx->height();
   const int px[4] = { CAL_M, W - 1 - CAL_M, W - 1 - CAL_M, CAL_M };
   const int py[4] = { CAL_M, CAL_M, H - 1 - CAL_M, H - 1 - CAL_M };
@@ -146,7 +172,9 @@ static bool runOnce(TouchCal& c, int attempt) {
   int32_t rx[4], ry[4];
   for (int i = 0; i < 4; i++) {
     screen(W, H, px[i], py[i], names[i], i, attempt);
-    if (!readPress(rx[i], ry[i])) { Serial.println("touch calibration: no tap, giving up"); return false; }
+    Press r;
+    while ((r = readPress(rx[i], ry[i])) == P_SHORT) {}
+    if (r == P_TIMEOUT) { Serial.println("touch calibration: no tap, giving up"); return P_TIMEOUT; }
   }
   int32_t dRawX = labs((rx[1] + rx[2]) - (rx[0] + rx[3]));
   int32_t dRawY = labs((ry[1] + ry[2]) - (ry[0] + ry[3]));
@@ -164,18 +192,16 @@ static bool runOnce(TouchCal& c, int attempt) {
                     max(dRawX, dRawY) > 2 * min(dRawX, dRawY);
   Serial.printf("touch calibration: %s swap=%d x0=%ld x1=%ld y0=%ld y1=%ld\n", consistent ? "ok" : "inconsistent",
                 c.swap, (long)c.x0, (long)c.x1, (long)c.y0, (long)c.y1);
-  return consistent;
+  return consistent ? P_OK : P_SHORT;
 }
 
 bool touchCalibrate() {
   for (int attempt = 0; attempt < 3; attempt++) {
     TouchCal c = {};
-    lgfx::touch_point_t tp;
-    if (runOnce(c, attempt)) {
-      s_cal = c; save();
-      while (rawTouch(&tp)) delay(10);   // wait for the last finger to lift
-      return true;
-    }
+    Press r = runOnce(c, attempt);
+    if (r == P_OK) { s_cal = c; save(); }
+    // the last finger must be off the glass before the UI reads it as a new press
+    if (r != P_SHORT || attempt == 2) { waitLift(5000); return r == P_OK; }
   }
   return false;   // the previous calibration, if any, stays in use
 }
@@ -229,6 +255,10 @@ bool touchRead(int& x, int& y) {
       for (int k = hn - 1; k >= 0 && k >= hn - 24; k--) {
         uint32_t age = now - hist[k % 24].t;
         if (age >= LAG_MS && age < LAG_MS + WIN_MS) { xs[n] = hist[k % 24].x; ys[n] = hist[k % 24].y; n++; }
+      }
+      if (!n) {   // a slow loop pass left no sample in the window: use the newest old enough
+        for (int k = hn - 1; k >= 0 && k >= hn - 24; k--)
+          if (now - hist[k % 24].t >= LAG_MS) { xs[0] = hist[k % 24].x; ys[0] = hist[k % 24].y; n = 1; break; }
       }
       if (n) { lx = median(xs, n); ly = median(ys, n); down = true; }
     }

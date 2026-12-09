@@ -11,12 +11,13 @@ panel can drive every controller on the network.
 ## What it does
 
 - **First boot:** a touch calibration (tap 4 crosses, one at a time; each waits 20 s,
-  3 tries), then Wi-Fi setup. Wi-Fi starts first, so a faulty touch panel cannot stop it.
+  3 tries; it stops at the first cross nobody taps), then Wi-Fi setup. Wi-Fi and the setup
+  network keep running during calibration, so a faulty touch panel cannot stop them.
 - **Wi-Fi setup:** with no saved network the panel opens an access point named
   `LEDpanel-xxxx`, protected by an 8-digit password shown on the screen. Join it with a
   phone; the setup page opens (or browse to `http://192.168.4.1`), pick the network, enter
   the password, save. Later, hold **BOOT** for 5 s or tap *Settings → Wi-Fi setup* twice.
-  *Cancel* (or 10 min without anyone connected) goes back to the saved network.
+  *Cancel* (or 10 min without anyone connected, 30 min at most) goes back to the saved network.
 - **Finds the controllers** by mDNS (`_http._tcp`) and keeps the ones whose
   `/api/status` looks like a controller. It remembers them, so they come back at once
   after a restart, and follows a controller to a new IP address by its hostname.

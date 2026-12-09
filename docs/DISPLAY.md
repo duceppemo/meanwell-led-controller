@@ -74,10 +74,10 @@ next touch only wakes it; it does not press anything.
 | **Search again** | looks for controllers on the network again |
 | **Calibrate touch** | runs the four-cross calibration again; if it fails, the old one stays |
 | **Forget offline** | removes controllers that do not answer (e.g. one that was given away) |
-| **Wi-Fi setup** | tap twice: starts the setup network to choose another Wi-Fi. *Cancel* on that screen (or 10 minutes without anyone connecting) returns to the saved network. Holding the panel's BOOT button for 5 s does the same. |
-| **Touch: Medium** | touch pressure, how hard a touch must press to count: Extra light, Light, Medium, Firm, Extra firm. The label shows the level in use; each tap moves to the next one. |
+| **Wi-Fi setup** | tap twice: starts the setup network to choose another Wi-Fi. *Cancel* on that screen (or 10 minutes without anyone connecting, 30 minutes at most) returns to the saved network. Holding the panel's BOOT button for 5 s does the same. |
+| **Touch: Light** | touch pressure, how hard a touch must press to count: Extra light, Light, Medium, Firm, Extra firm. The label shows the level in use; each tap moves to the next one. |
 
-The line above the buttons (*Last touch 520, needs 400*) shows the pressure of your last
+The line above the buttons (*Last touch 320, needs 250*) shows the pressure of your last
 touch and what the current level needs. Press as you normally would and pick the level just below that number. If
 the panel ever reacts without being touched, choose a firmer level.
 

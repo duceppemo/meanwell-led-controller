@@ -44,7 +44,7 @@ static void bump() { __atomic_fetch_add(&s_version, 1, __ATOMIC_RELAXED); }
 
 void ctrlLabel(const Controller& c, char* out, size_t n) {
   if (c.st.valid && c.st.name[0] && strcmp(c.st.name, "LED Controller") != 0) strlcpy(out, c.st.name, n);
-  else if (c.st.valid && c.st.hostname[0]) strlcpy(out, c.st.hostname, n);
+  else if (c.st.hostname[0]) strlcpy(out, c.st.hostname, n);
   else strlcpy(out, c.ip.toString().c_str(), n);
 }
 
@@ -83,7 +83,11 @@ static void flushSave() {
     Guard g;
     if (!s_saveDue) return;
     s_saveDue = false;
-    for (int i = 0; i < s_count; i++) { if (i) known += ','; known += s_ctrl[i].ip.toString(); }
+    for (int i = 0; i < s_count; i++) {   // ip=hostname, so an IP change while off is followed
+      if (i) known += ',';
+      known += s_ctrl[i].ip.toString();
+      if (s_ctrl[i].st.hostname[0]) { known += '='; known += s_ctrl[i].st.hostname; }
+    }
     sel = s_selIp.toString();
   }
   Preferences p; p.begin("panel", false);
@@ -98,6 +102,7 @@ static int httpGet(IPAddress ip, const char* path, String& out) {   // HTTP code
   h.setConnectTimeout(1500); h.setTimeout(2500);
   if (!h.begin(client, "http://" + ip.toString() + path)) return -1;
   int code = h.GET();
+  if (code == 200 && h.getSize() > 16384) code = -2;   // far bigger than a controller's status
   if (code == 200) out = h.getString();
   h.end();
   return code;
@@ -170,7 +175,7 @@ static int poll(IPAddress ip, bool allowAdd) {
     // the same controller under an older IP (DHCP gave it a new one): move that entry here.
     // Only an entry that stopped answering, so two boards sharing a hostname both stay.
     for (int j = 0; j < s_count; j++) {
-      if (j == i || s_ctrl[j].online || !s_ctrl[j].st.valid || strcmp(s_ctrl[j].st.hostname, st.hostname)) continue;
+      if (j == i || s_ctrl[j].online || !s_ctrl[j].st.hostname[0] || strcmp(s_ctrl[j].st.hostname, st.hostname)) continue;
       if (s_selIp == s_ctrl[j].ip) s_selIp = ip;
       if (i < 0) { s_ctrl[j].ip = ip; i = j; s_saveDue = true; }
       else { removeAt(j); i = findIp(ip); }
@@ -195,6 +200,7 @@ static int poll(IPAddress ip, bool allowAdd) {
   Controller& c = s_ctrl[i];
   char before[40], after[40];
   ctrlLabel(c, before, sizeof(before));
+  if (ok && strcmp(c.st.hostname, st.hostname)) s_saveDue = true;   // learnt (or changed) hostname
   if (ok) { c.st = st; c.online = true; c.failures = 0; c.lastOkMs = millis(); }
   else if (c.failures < 255 && ++c.failures >= 2) c.online = false;
   ctrlLabel(c, after, sizeof(after));
@@ -368,8 +374,14 @@ void netBegin() {
   int start = 0;
   while (start < (int)known.length() && s_count < MAX_CTRL) {
     int comma = known.indexOf(',', start); if (comma < 0) comma = known.length();
+    String item = known.substring(start, comma);   // "ip" (before 0.3.2) or "ip=hostname"
+    int eq = item.indexOf('=');
     IPAddress ip;
-    if (ip.fromString(known.substring(start, comma)) && findIp(ip) < 0) { s_ctrl[s_count] = Controller(); s_ctrl[s_count++].ip = ip; }
+    if (ip.fromString(eq < 0 ? item : item.substring(0, eq)) && findIp(ip) < 0) {
+      s_ctrl[s_count] = Controller(); s_ctrl[s_count].ip = ip;
+      if (eq >= 0) strlcpy(s_ctrl[s_count].st.hostname, item.c_str() + eq + 1, sizeof(s_ctrl[s_count].st.hostname));
+      s_count++;
+    }
     start = comma + 1;
   }
   s_selIp.fromString(sel);
@@ -396,8 +408,10 @@ void netLoop() {
   if (s_state == NetState::Portal) {
     s_dns->processNextRequest();
     s_web->handleClient();
-    // with saved Wi-Fi details, an abandoned setup ends by itself after 10 min
-    if (s_ssid.length() && millis() - s_portalAt > 600000 && WiFi.softAPgetStationNum() == 0) ESP.restart();
+    // with saved Wi-Fi details, an abandoned setup ends by itself: after 10 min with nobody
+    // connected, or after 30 min in any case (a phone can stay joined to it)
+    uint32_t open = millis() - s_portalAt;
+    if (s_ssid.length() && ((open > 600000 && WiFi.softAPgetStationNum() == 0) || open > 1800000)) ESP.restart();
     return;
   }
   bool up = WiFi.status() == WL_CONNECTED;
@@ -465,7 +479,7 @@ void netSetManual(IPAddress target, const float* levels, int n) {
   Guard g;
   int k = snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"manual\",\"levels\":[");
   for (int i = 0; i < n && k < (int)sizeof(s_pend.modeBody) - 12; i++)
-    k += snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "%s%.1f", i ? "," : "", levels[i]);
+    k += snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "%s%.1f", i ? "," : "", constrain(levels[i], 0.0f, 100.0f));
   snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "]}");
   s_pend.mode = true; s_pend.modeTarget = target;
 }
