@@ -463,6 +463,9 @@ void netLoop() {
     WiFi.disconnect(); WiFi.begin(s_ssid.c_str(), s_pass.c_str());
   }
   if (s_otaStarted) ArduinoOTA.handle();
+#ifdef PANEL_SCREENSHOT
+  void shotLoop(); shotLoop();
+#endif
 }
 
 bool netSetOtaPassword(const String& pw) {
@@ -481,8 +484,16 @@ uint32_t netVersion() { return __atomic_load_n(&s_version, __ATOMIC_RELAXED); }
 String netPanelName() { return s_name; }
 String netPortalPassword() { return s_portalPass; }
 bool netHasCredentials() { return s_ssid.length() > 0; }
+#ifdef PANEL_SCREENSHOT
+String netSsid() { return "HomeWiFi"; }   // keep the real network name out of the pictures
+#else
 String netSsid() { return s_ssid; }
+#endif
+#ifdef PANEL_SCREENSHOT
+String netIp() { return s_state == NetState::Portal ? WiFi.softAPIP().toString() : String("192.168.1.50"); }   // placeholder
+#else
 String netIp() { return s_state == NetState::Portal ? WiFi.softAPIP().toString() : WiFi.localIP().toString(); }
+#endif
 
 int netControllers(Controller* out, int max, int* selected) {
   Guard g;

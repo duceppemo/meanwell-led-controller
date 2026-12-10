@@ -29,6 +29,8 @@ changed. Digi-Key does not sell this board; see [BOM.md](BOM.md#touch-panel-opti
    While it waits: hold **BOOT**, tap **RST**, keep holding BOOT about 5 s.
 2. **Touch calibration** runs on the first start: tap each red cross as it appears
    (four in all, one at a time). Use a fingernail or a stylus for accuracy.
+
+   <img src="images/panel_calibration.png" width="400" alt="Touch calibration screen with the first red cross at the top left">
 3. **Wi-Fi setup:** the screen shows the name of the panel's own network
    (`LEDpanel-xxxx`) and an 8-digit password. Join it with a phone; the setup page opens
    (or browse to `http://192.168.4.1`). Pick your network, enter its password, save. The
@@ -60,6 +62,10 @@ device", run it again.
 
 The dashboard shows one controller at a time.
 
+<img src="images/panel_dashboard_auto.png" width="400" alt="Dashboard in Auto, Veg 18/6 profile, channel 1 at 25 %"> <img src="images/panel_dashboard_manual.png" width="400" alt="Dashboard in Manual, with the knob on the channel bar">
+
+*Left: Auto, following the Veg 18/6 profile. Right: Manual, where each bar gets a knob to drag.*
+
 | Area | What it does |
 |---|---|
 | **Top bar** | `<` `>` switch between controllers. The name is the controller's device name, or its hostname (`ledctrl-xxxx`) if it was never renamed. The three lines on the right open the settings. |
@@ -78,6 +84,10 @@ The screen **dims after 1 minute** without a touch and **turns off after 5 minut
 next touch only wakes it; it does not press anything.
 
 ## Settings
+
+<img src="images/panel_settings.png" width="400" alt="Panel settings screen">
+
+*The panel's IP address and Wi-Fi name are replaced with examples in this screenshot.*
 
 | Button | What it does |
 |---|---|

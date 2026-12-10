@@ -16,3 +16,6 @@ const char* touchLevelName(uint8_t level);
 int touchLevelPressure(uint8_t level);   // the pressure value a level needs
 int touchLastPressure();                 // peak pressure of the current or last touch
 bool touchRead(int& x, int& y); // true while pressed; short dropouts during a drag are bridged
+#ifdef PANEL_SCREENSHOT
+void touchInject(int x, int y, uint32_t ms);   // screenshot build: a simulated tap
+#endif

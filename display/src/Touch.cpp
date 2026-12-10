@@ -233,7 +233,18 @@ static int median(int* v, int n) {
   return v[n / 2];
 }
 
+#ifdef PANEL_SCREENSHOT
+static int s_injX = 0, s_injY = 0;
+static uint32_t s_injUntil = 0;
+void touchInject(int x, int y, uint32_t ms) { s_injX = x; s_injY = y; s_injUntil = millis() + ms; }
+#endif
+
 bool touchRead(int& x, int& y) {
+#ifdef PANEL_SCREENSHOT
+  static bool injDown = false;   // a simulated finger: down until s_injUntil, then one release
+  if ((int32_t)(s_injUntil - millis()) > 0) { x = s_injX; y = s_injY; injDown = true; return true; }
+  if (injDown) { injDown = false; x = s_injX; y = s_injY; return false; }
+#endif
   struct Sample { uint32_t t; int16_t x, y; };
   static Sample hist[24]; static int hn = 0;
   static int lx = 0, ly = 0;

@@ -84,6 +84,12 @@ pio run -e cyd-ota -t upload --upload-port <panel IP>
 The partition table is `min_spiffs.csv` (two 1.9 MB app slots), the same as the
 controllers.
 
+**Screenshots.** The images in `docs/DISPLAY.md` come from the `cyd-shot-ota` build
+(`src/Shot.cpp`). It reads the screen back from the ST7789 and serves it at
+`http://<panel IP>:8080/screen.bmp`, and `/tap?x=&y=` presses the screen at a point
+(320 × 240 coordinates). It shows `HomeWiFi` and `192.168.1.50` instead of the real
+network name and IP. That server has no password, so flash `cyd-ota` back afterwards.
+
 ## Code
 
 | File | Role |
@@ -93,6 +99,7 @@ controllers.
 | `src/Net.*` | Wi-Fi, setup portal, mDNS discovery, API polling and commands on their own task, OTA |
 | `src/Ui.*` | screens, redraw-on-change, touch actions, backlight |
 | `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`) |
+| `src/Shot.cpp` | screenshot server, only in the `cyd-shot-ota` build |
 
 API use: `GET /api/status` every 1.5 s for the shown controller, and one of the others
 every 5 s; `POST /api/mode` (channel drags at most 4 per second) and `POST /api/master`
