@@ -5,6 +5,17 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+### Controller firmware 0.3.2
+
+- Wi-Fi setup reports the result: after *Connect*, the page shows *Connected* with the
+  controller's IP and `.local` address, or why it failed (wrong password, network not
+  found). It used to show only a short "connecting" message.
+- After a successful setup the access point closes 1 minute after the connection (it could
+  stay up to 3 minutes), or at once with *Close the setup network now*, so the phone
+  returns to the home network sooner.
+- API: `/api/status` `wifi.state`, `wifi.reason`, `wifi.attempt`, `wifi.apClosesInS`;
+  `POST /api/wifi` returns `attempt`; new `POST /api/wifi/apclose`.
+
 ## Controller 0.3.1 · panel 0.3.5 (2026-12-10)
 
 ### Controller firmware 0.3.1

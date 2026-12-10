@@ -367,12 +367,63 @@ $('#btnScan').onclick = async () => {
 };
 $('#btnConnect').onclick = async () => {
   const ssid = $('#wfSsid').value.trim(); if (!ssid) return toast('SSID required', true);
-  try {
-    await api('wifi', { ssid, pass: $('#wfPass').value });
-    cfg.wifi.ssid = ssid;
-    toast('Connecting to ' + ssid + '… if you are on the access point, rejoin your network and open http://' + cfg.device.hostname + '.local');
-  } catch (e) { fail(e); }
+  let res;
+  try { res = await api('wifi', { ssid, pass: $('#wfPass').value }); } catch (e) { return fail(e); }
+  cfg.wifi.ssid = ssid;
+  watchWifi(ssid, res.attempt);
 };
+// Follows a connection attempt and says how it ended. Over the access point the page can
+// lose the controller for a few seconds: when it joins the network, the access point moves
+// to that network's channel and the phone has to reconnect to it.
+async function watchWifi(ssid, attempt) {
+  const box = $('#wifiResult'), btn = $('#btnConnect');
+  const say = (html, cls) => { box.className = 'wres' + (cls ? ' ' + cls : ''); box.innerHTML = html; };
+  const viaAp = st && st.wifi.ap && location.hostname === st.wifi.apIp;
+  const host = cfg.device.hostname + '.local';
+  btn.disabled = true;
+  say('Connecting to <b>' + esc(ssid) + '</b>…');
+  const t0 = Date.now(); let seen = Date.now();
+  try {
+    while (Date.now() - t0 < 60000) {
+      await new Promise(r => setTimeout(r, 1500));
+      let w;
+      try { w = (await api('status')).wifi; seen = Date.now(); }
+      catch (e) { if (Date.now() - seen > 20000) break; say('Connecting to <b>' + esc(ssid) + '</b>… (waiting for the controller to answer)'); continue; }
+      if (attempt && w.attempt < attempt) continue;   // the save has not been applied yet
+      if (w.state === 'connected') {
+        const ip = w.ip, links = `<a href="http://${esc(ip)}/">http://${esc(ip)}</a> or <a href="http://${esc(host)}/">http://${esc(host)}</a>`;
+        if (viaAp) {
+          // the countdown runs here, because the controller is out of reach once its setup network is gone
+          const closeAt = Date.now() + (w.apClosesInS >= 0 ? w.apClosesInS : 60) * 1000;
+          const done = how => { clearInterval(tick); say(`✓ Connected to <b>${esc(ssid)}</b>. ${how} Rejoin <b>${esc(ssid)}</b> on this device and open ${links}.`, 'ok'); };
+          say(`✓ Connected to <b>${esc(ssid)}</b>. Its address there: ${links}.<br>` +
+            `This setup network closes in <b id="apLeft"></b> s. Then rejoin <b>${esc(ssid)}</b> on this device and open the address above. ` +
+            `The IP works even where <code>.local</code> names do not (some Android phones).` +
+            '<br><button type="button" id="btnApClose" class="secondary">Close the setup network now</button>', 'ok');
+          const tick = setInterval(() => {
+            const el = $('#apLeft'); if (!el) return clearInterval(tick);   // the box shows something else now
+            const left = Math.ceil((closeAt - Date.now()) / 1000);
+            if (left <= 0) return done('The setup network has closed.');
+            el.textContent = left;
+          }, 500);
+          $('#apLeft').textContent = Math.ceil((closeAt - Date.now()) / 1000);
+          $('#btnApClose').onclick = () => api('wifi/apclose').then(() => done('Setup network closed.'))
+            // no answer, or one from another device: the phone has already left the setup network
+            .catch(e => /not connected/.test(e.message) ? fail(e) : done('The setup network has already closed.'));
+        } else say(`✓ Connected to <b>${esc(ssid)}</b>: ${links}.`, 'ok');
+        return;
+      }
+      if (w.state === 'failed') {
+        say(`✗ Could not connect to <b>${esc(ssid)}</b>: ${esc(w.reason || 'no answer')}. Check the name and password and press Connect again.` +
+          (viaAp ? ' The setup network stays open.' : ''), 'err');
+        return;
+      }
+    }
+    say(`Lost contact with the controller. It has probably joined <b>${esc(ssid)}</b>: rejoin that network and open ` +
+      `<a href="http://${esc(host)}/">http://${esc(host)}</a> (or find its IP in your router). ` +
+      `If it is not there after a minute, it could not connect and its setup network <b>${esc(st ? st.wifi.apSsid : 'LEDctrl-xxxx')}</b> is back.`, 'err');
+  } finally { btn.disabled = false; }
+}
 $('#btnBrowserTime').onclick = () => api('time', { epoch: Math.floor(Date.now() / 1000) }).then(() => { toast('Clock set'); poll(); }).catch(fail);
 
 /* ---------------- system ---------------- */

@@ -6,14 +6,19 @@
    a status LED, which the XIAO lacks, the LED blinks fast). Join it; the captive portal
    opens the UI (or browse to `http://192.168.4.1`).
 2. **Settings → Wi-Fi → Scan**, pick your network, enter the password, **Connect**.
-   Rejoin your home network and open `http://ledctrl-xxxx.local`, with the same four
-   characters as the access point name (or the IP from your router). Each board gets its
-   own name, so several controllers can share a network.
-   The AP closes once it has run for 3 minutes and the home network has been connected for
-   30 s, so it can close soon after you connect. It comes back automatically if the link is
-   lost for more than 20 s, or when you hold the BOOT button for 5 s (or press *Start
-   access point* on the System page); while the home network is up, that AP closes again
-   after 3 minutes.
+   The page then shows how it went, within about 20 s: either *Connected*, with the
+   controller's IP address and its `http://ledctrl-xxxx.local` name (the same four
+   characters as the access point name), or why it failed (wrong password, network not
+   found) so you can try again. Each board gets its own name, so several controllers can
+   share a network.
+   After a successful connection the access point closes 1 minute later, or at once with
+   *Close the setup network now*. Your phone then goes back to your home network: open the
+   address shown. The IP always works; some Android phones do not find `.local` names.
+   While connecting, the page may lose the controller for a few seconds: the access point
+   moves to your network's channel, and the phone has to reconnect to it.
+   The access point comes back automatically if the link is lost for more than 20 s, or
+   when you hold the BOOT button for 5 s (or press *Start access point* on the System
+   page); while the home network is up, that one closes again after 3 minutes.
 3. **Settings → Time**: pick your timezone. NTP syncs automatically; without internet use
    *Set clock from this browser*.
 4. **Settings → Channels**: number of channels, GPIO per channel, **Invert** when using an
@@ -83,7 +88,7 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 
 | Endpoint | Body / result |
 |---|---|
-| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{...}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
+| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
 | `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use and AP passwords of 1–7 characters are refused (the old value stays). |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
@@ -97,8 +102,9 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 | `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min, and only when no local sensor (SHT31-D, DS18B20) gives a value |
 | `POST /api/time` | `{"epoch": 1760000000}` (UTC seconds) |
 | `GET /api/wifi/scan` | `{networks:[{ssid,rssi,secure}]}`; first call starts a scan and may return an empty list |
-| `POST /api/wifi` | `{"ssid": "...", "pass": "..."}` saves and connects |
+| `POST /api/wifi` | `{"ssid": "...", "pass": "..."}` saves and connects; returns `{ok, attempt}`. Follow it in `/api/status`: `wifi.attempt` reaches that number, then `wifi.state` goes `connecting` → `connected` or `failed` (with `wifi.reason`) |
 | `POST /api/wifi/ap` | start the access point |
+| `POST /api/wifi/apclose` | close the access point now; 409 unless the controller is connected to a network |
 | `GET /api/backup` | config + profiles as one JSON file; includes passwords from the LAN, never through the access point. Restoring it on another board also copies the hostname: change it afterwards. |
 | `POST /api/restore` | that file, or any subset `{config}` / `{profiles}` |
 | `POST /api/update?type=fw\|fs` | multipart upload of `firmware.bin` or `littlefs.bin`; reboots on success |

@@ -26,6 +26,7 @@ enum : uint32_t {
   ACT_APPLY_CONFIG = 1 << 0, ACT_SAVE_CONFIG = 1 << 1, ACT_SAVE_PROFILES = 1 << 2,
   ACT_WIFI_CONNECT = 1 << 3, ACT_WIFI_AP = 1 << 4, ACT_REBOOT = 1 << 5,
   ACT_FACTORY = 1 << 6, ACT_TIME_APPLY = 1 << 7, ACT_REMOUNT_FS = 1 << 8,
+  ACT_WIFI_AP_CLOSE = 1 << 9,
 };
 static uint32_t s_actions = 0;            // atomic access only: set by the web / BLE tasks
 static uint32_t s_actionAt = 0;
@@ -277,10 +278,15 @@ void webBegin() {
     strlcpy(s_newSsid, ssid, sizeof(s_newSsid));
     strlcpy(s_newPass, json["pass"] | "", sizeof(s_newPass));
     queue(ACT_WIFI_CONNECT);
-    sendOk(r);
+    // the attempt number this save will get: the page waits for it in /api/status
+    JsonDocument d; d["ok"] = true; d["attempt"] = wifiAttempt() + 1; sendJson(r, d);
   });
   hWifi->setMethod(HTTP_POST);
   server.addHandler(hWifi);
+  server.on("/api/wifi/apclose", HTTP_POST, [](AsyncWebServerRequest* r) {
+    if (!wifiConnected()) return sendErr(r, 409, "not connected to a network yet");
+    queue(ACT_WIFI_AP_CLOSE); sendOk(r);
+  });
   server.on("/api/wifi/ap", HTTP_POST, [](AsyncWebServerRequest* r) { queue(ACT_WIFI_AP); sendOk(r); });
 
   // ---- backup / restore
@@ -381,5 +387,6 @@ void webLoop() {
   if (a & ACT_TIME_APPLY)    timeApplyConfig();
   if (a & ACT_WIFI_CONNECT)  wifiConnect(s_newSsid, s_newPass);
   if (a & ACT_WIFI_AP)       wifiStartAP();
+  if (a & ACT_WIFI_AP_CLOSE) wifiCloseAP();
   if (a & ACT_REBOOT)        { log_w("reboot"); delay(200); ESP.restart(); }
 }

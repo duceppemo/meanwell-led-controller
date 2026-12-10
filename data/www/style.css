@@ -79,3 +79,4 @@ code{background:var(--bg);padding:1px 5px;border-radius:4px;font-size:12px}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #toast.err{background:var(--danger)}
 @media (max-width:600px){main{padding:10px}.form2{grid-template-columns:1fr}header{padding:10px}}
+.wres{margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;line-height:1.5}.wres:empty{display:none}.wres.ok{border-color:var(--ok)}.wres.err{border-color:var(--danger)}.wres a{color:var(--acc2)}.wres button{margin-top:8px}
