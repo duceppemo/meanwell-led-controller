@@ -1,6 +1,6 @@
 # Mean Well LED Controller
 
-![The controller in a grow tent: a black 3D-printed box labelled "Mean Well Power Supply Controller", with its dimming knob, sits on an LED bar's heat sink next to a Mean Well XLG-240-M-AB driver; a white RJ12 keystone jack carries the dimming pair, and plants grow below](docs/images/hero_setup.jpg)
+![The controller in a grow tent: a black 3D-printed box labelled "Mean Well Power Supply Controller", with its dimming knob, sits on an LED bar's heat sink next to a Mean Well XLG-240-M-AB driver; a white RJ12 keystone jack carries the dimming pair, and a Carolina Reaper pepper plant grows below](docs/images/hero_setup.jpg)
 
 Programmable PWM dimming controller for Mean Well **3-in-1 dimmable** LED drivers
 (HLG / XLG / ELG "B" and "AB" types) on an ESP32: sunrise and sunset schedules,
