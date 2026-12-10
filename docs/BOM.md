@@ -67,6 +67,34 @@ The enclosure's front wall has a 7 mm hole for the encoder's threaded bushing.
 
 R3 on the board is the pull-up for either.
 
+### Canopy sensor on a plug
+
+To hang the sensor at canopy height in a grow tent, it plugs into a 3.5 mm (1/8") jack on
+the enclosure and hangs from about 1 m of cable, so its height can follow the plants. Use
+a **4-pole (TRRS)** jack and plug, not a 3-pole stereo one: the DS18B20 needs only three
+of the contacts, but the SHT31-D below needs all four.
+
+| Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
+|---|---|---|---|---|---|
+| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | needs a hole in the enclosure; check the hole size on the part you buy (Amazon's PJ-392 style jacks take about 6 mm, the Tensility one more) |
+| 1 | 3.5 mm 4-pole (TRRS) male-to-male cable, 1 m, cut in two | (generic) | | [search](https://www.amazon.ca/s?k=3.5mm+TRRS+4+pole+male+to+male+cable+1m) | one half gives the plug and the cable in one; solder the sensor to the cut end. Check the listing says 4-pole: many aux cables are 3-pole |
+
+Contacts: sleeve GND, ring next to it 3.3 V, the other ring SCL (SHT31-D only), tip
+DQ / SDA. Plug or unplug the sensor with the USB power off: a 3.5 mm plug briefly
+touches the wrong contacts while it slides in, which can reset the controller.
+
+### Temperature and humidity (planned)
+
+No good 1-Wire humidity sensor is still made: the old ones paired a DS2438 with an
+analog Honeywell HIH sensor and are discontinued. The Sensirion SHT31-D, on I2C, measures
+both (±2 % RH, ±0.3 °C). Its I2C bus works over the 1 m cable at the usual 100 kHz.
+**The firmware does not read it yet:** today humidity only comes from an external
+system posting it to the API.
+
+| Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
+|---|---|---|---|---|---|
+| 1 | SHT31-D temperature and humidity breakout, I2C, with pull-ups | [Adafruit 2857](https://www.adafruit.com/product/2857) | [2857](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/2857/5804106) | [search](https://www.amazon.ca/s?k=Adafruit+SHT31-D) | hung on the TRRS cable in a small printed housing; leave the sensor open to the air (vents or a mesh window), away from the lamp's direct light |
+
 ## Enclosure hardware
 
 For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
