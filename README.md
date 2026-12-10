@@ -1,10 +1,6 @@
 # Mean Well LED Controller
 
-![Illustration: tomato plants with ripe red fruit and smaller green ones under an LED grow light bar; a temperature and humidity sensor hangs from a thin cable near the leaves; on a wooden shelf beside them, a metal Mean Well-style power supply and a small black 3D-printed controller box with a dimming knob and an RJ12 jack](docs/images/hero_grow_rack.jpg)
-
-<sub>Illustration generated with OpenAI's ImageGen image-generation model. It is not a photo of
-the actual build, and the parts are stylized: see [HARDWARE.md](docs/HARDWARE.md) and the
-[BOM](docs/BOM.md) for the real hardware.</sub>
+![The controller in a grow tent: a black 3D-printed box labelled "Mean Well Power Supply Controller", with its dimming knob, sits on an LED bar's heat sink next to a Mean Well XLG-240-M-AB driver; a white RJ12 keystone jack carries the dimming pair, and plants grow below](docs/images/hero_setup.jpg)
 
 Programmable PWM dimming controller for Mean Well **3-in-1 dimmable** LED drivers
 (HLG / XLG / ELG "B" and "AB" types) on an ESP32: sunrise and sunset schedules,
