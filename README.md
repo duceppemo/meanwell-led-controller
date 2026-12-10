@@ -92,10 +92,29 @@ the ideas not implemented yet.
 - [hardware/enclosure](hardware/enclosure/) — 3D-printable enclosure (STEP) for the
   60 × 40 mm perfboard, with what goes where
 - [docs/BOM.md](docs/BOM.md) — bill of materials with Digi-Key part numbers: controller
-  on perfboard, knob, temperature sensor, relay, optocoupler stage, touch panel
+  on perfboard, knob, SHT31-D sensor, relay, optocoupler stage, touch panel
 - [docs/DISPLAY.md](docs/DISPLAY.md) — the optional touch panel: install, Wi-Fi setup,
   dashboard, settings, touch pressure, troubleshooting
-- [docs/BUILD.md](docs/BUILD.md) — PlatformIO environments, flashing, OTA, tests and
-  toolchain notes
+- [docs/BUILD.md](docs/BUILD.md) — prebuilt binaries and how to flash them, compiling the
+  controller and touch panel firmware, OTA, tests, publishing a release
 - [docs/FEATURES.md](docs/FEATURES.md) — survey of comparable controllers and the
   resulting feature list / roadmap
+
+## Getting the firmware
+
+Ready-made binaries for the XIAO ESP32-C3 controller and the touch panel are on the
+[releases page](https://github.com/duceppemo/meanwell-led-controller/releases). To build
+them yourself, or for another board, see [docs/BUILD.md](docs/BUILD.md). Changes are
+listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Contributing
+
+Bug reports, build reports and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md). Report
+security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+[MIT](LICENSE) © 2026 Marc-Olivier Duceppe. The firmware also includes third-party
+libraries under their own licences, listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

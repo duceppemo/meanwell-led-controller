@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as described in the docs
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Leave out your Wi-Fi name and password, public IP and anything else private: issues are public.
+        Security problems go through the Security tab instead (see SECURITY.md).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Controller firmware
+        - Controller web UI / API
+        - Touch panel (display/)
+        - Hardware docs, perfboard or enclosure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: System tab or `fw` in /api/status; for the panel, its settings screen.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board and PlatformIO env
+      placeholder: "Seeed XIAO ESP32-C3, xiao-c3"
+  - type: input
+    id: driver
+    attributes:
+      label: Mean Well driver and dimming stage
+      placeholder: "XLG-100-H-AB, option A (transistor)"
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log (optional)
+      description: "`pio device monitor`, 115200 baud"
+      render: text

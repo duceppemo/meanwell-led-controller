@@ -1,5 +1,35 @@
 # Build, flash and test
 
+## Prebuilt binaries (no compiling)
+
+Each [GitHub release](https://github.com/duceppemo/meanwell-led-controller/releases)
+has ready-made files for the XIAO ESP32-C3 controller and the touch panel:
+
+| File | What it is | How to use it |
+|---|---|---|
+| `…-xiao-c3-factory.bin` | controller: bootloader, partition table and firmware in one image | first flash over USB, at offset **0x0** |
+| `…-xiao-c3-webui-littlefs.bin` | controller web UI | after the first flash: upload it on the page the controller shows, or flash at **0x3D0000** |
+| `…-xiao-c3-firmware.bin` | controller firmware only | updates: System → Firmware update in the web UI |
+| `led-panel-…-cyd-factory.bin` | touch panel, full image | first flash over USB, at offset **0x0** |
+| `led-panel-…-cyd-firmware.bin` | touch panel firmware only | updates over Wi-Fi (see [DISPLAY.md](DISPLAY.md)) |
+
+The easiest way to flash a factory image without installing anything is Espressif's
+browser flasher, [ESP Tool](https://espressif.github.io/esptool-js/) (Chrome or Edge):
+connect, add the file at offset 0x0, then *Program*. With Python's `esptool`:
+
+```sh
+esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.0-xiao-c3-factory.bin
+esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.0-xiao-c3-webui-littlefs.bin
+esptool --chip esp32 write-flash 0x0 led-panel-0.3.4-cyd-factory.bin
+```
+
+A XIAO that does not show up on USB goes into download mode by holding **BOOT** while you
+plug it in. The touch panel needs BOOT held while you tap RST (see
+[DISPLAY.md](DISPLAY.md)). Then set the controller up as in [WEB_UI.md](WEB_UI.md).
+
+The binaries for other boards (classic ESP32, C3 DevKit, S3) are not published: build them
+as below.
+
 ## Toolchain
 
 - [PlatformIO](https://platformio.org/) Core 6.x (CLI or the VS Code extension).
@@ -58,10 +88,40 @@ PlatformIO toolbar for that target. The Xtensa targets build from any shell.
 Both OTA paths are unauthenticated; see the Security section of
 [WEB_UI.md](WEB_UI.md).
 
+## Touch panel firmware
+
+The panel (ESP32-2432S028R "cheap yellow display") is a separate PlatformIO project in
+`display/`, with the same platform. Details and the first-flash button sequence are in
+[display/README.md](../display/README.md).
+
+```sh
+pio run -d display -e cyd                                   # build
+pio run -d display -e cyd -t upload --upload-port COM3      # first flash over USB
+pio run -d display -e cyd-ota -t upload --upload-port <IP>  # later, over Wi-Fi
+```
+
+## Release binaries
+
+Both `platformio.ini` files run `scripts/strip_paths.py` before compiling. It rewrites
+the build machine's folders in `__FILE__` (used by asserts and log messages) to `.`,
+`~/.platformio` and `~`, so a published binary carries no user name or local path.
+
+To publish a release:
+
+1. Bump `FW_VERSION` (`platformio.ini`) and / or `PANEL_VERSION` (`display/platformio.ini`),
+   and add the changes to [CHANGELOG.md](../CHANGELOG.md).
+2. Build: `pio run -e xiao-c3`, `pio run -e xiao-c3 -t buildfs`, `pio run -d display -e cyd`.
+3. Check the binaries for personal strings, for example
+   `strings firmware.bin | grep -i <your user name>`: nothing should match.
+4. Attach `firmware.factory.bin`, `firmware.bin` and `littlefs.bin` from
+   `.pio/build/xiao-c3/`, and `firmware.factory.bin` and `firmware.bin` from
+   `display/.pio/build/cyd/`, renamed as in the table above.
+
 ## Versioning
 
 `FW_VERSION` is set in `platformio.ini` (`build_flags`) and reported by `/api/status`
-and the System tab. Bump it before publishing a release binary.
+and the System tab; the panel's `PANEL_VERSION` is in `display/platformio.ini` and shown on
+its settings screen. Bump them before publishing a release binary.
 
 ## Tests
 
