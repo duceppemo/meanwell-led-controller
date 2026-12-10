@@ -25,7 +25,7 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
-| PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [search](https://www.amazon.ca/s?k=4x6cm+double+sided+prototype+pcb) | fits the enclosure's M2 bosses |
+| PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [AUSTOR 36-piece kit, 5 sizes](https://www.amazon.ca/dp/B074X2GDH2) | the kit's 4 × 6 cm board; fits the enclosure's M2 bosses |
 | PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=Raspberry+Pi+USB-C+power+supply) | plugs into the XIAO's USB-C through the enclosure's back wall (the only power input); not normally stocked at Digi-Key |
 | (cable) | 1 | Telephone cable, RJ11 6P4C plugs (pins 2–5 wired) | (generic) | | [6 ft, 3-pack](https://www.amazon.ca/dp/B0BG863P4N) | fits the RJ12 jack and carries pins 2 and 5; phone cables are often reversed end to end: check which far-end pin is DIM+ |
 
@@ -93,6 +93,7 @@ Digi-Key stocks neither size in a button head.
 
 The Amazon.ca listings bought for the first build, besides the screw kits above:
 
+- [AUSTOR double-sided prototype PCB kit, 36 pcs in 5 sizes](https://www.amazon.ca/dp/B074X2GDH2) (the 4 × 6 cm board)
 - [AIEX M3 × 4.6 × 5.7 mm brass heat-set inserts, 100 pcs](https://www.amazon.ca/dp/B09TNK8GD6)
 - [QWORK KY-040 rotary encoder modules with knob caps, 5 pcs](https://www.amazon.ca/dp/B09R41C1HR)
 - [Telephone cable with RJ11 6P4C plugs, 6 ft, 3 pcs](https://www.amazon.ca/dp/B0BG863P4N)
