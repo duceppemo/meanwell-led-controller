@@ -5,9 +5,11 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
-## Controller 0.3.0 · panel 0.3.5 (2026-12-10)
+## Controller 0.3.1 · panel 0.3.5 (2026-12-10)
 
-The controller firmware is unchanged from the previous release.
+### Controller firmware 0.3.1
+
+- Version number only, to match the release; no change from 0.3.0.
 
 ### Touch panel 0.3.5
 
