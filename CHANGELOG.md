@@ -5,6 +5,10 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+## Controller 0.3.3 · panel 0.3.6 (2026-12-10)
+
+Controllers 0.3.2 and 0.3.3 were released together.
+
 ### Controller firmware 0.3.3
 
 - **Units:** Settings → Units chooses a 12- or 24-hour clock and °C or °F. The web UI
