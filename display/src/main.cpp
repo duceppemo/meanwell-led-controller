@@ -17,7 +17,7 @@ static void otaProgress(unsigned done, unsigned total) { uiShowUpdating(done, to
 static void otaError() { uiOtaError(); }
 
 static void console() {
-  static char line[24]; static uint8_t n = 0;
+  static char line[80]; static uint8_t n = 0;
   while (Serial.available()) {
     char c = Serial.read();
     if (c != '\r' && c != '\n') { if (n < sizeof(line) - 1) line[n++] = c; continue; }
@@ -27,7 +27,12 @@ static void console() {
     if (!*s) continue;
     if (!strcmp(s, "cal")) { Serial.println(touchCalibrate() ? "calibrated" : "calibration failed, old one kept"); uiInvalidate(); }
     else if (!strcmp(s, "wifi")) { netStartPortal(); uiInvalidate(); }
-    else Serial.println("commands: cal (touch calibration), wifi (Wi-Fi setup)");
+    else if (!strcmp(s, "otapass")) { netSetOtaPassword(""); Serial.println("update password removed"); }
+    else if (!strncmp(s, "otapass ", 8)) {
+      Serial.println(netSetOtaPassword(s + 8) ? "update password set: flash with PANEL_OTA_PASS set to it"
+                                              : "too long: 63 characters at most");
+    }
+    else Serial.println("commands: cal (touch calibration), wifi (Wi-Fi setup), otapass <password> (set; alone: remove)");
   }
 }
 

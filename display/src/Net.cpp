@@ -24,6 +24,7 @@ static uint32_t s_version = 1;                // atomic access only
 static volatile NetState s_state = NetState::Connecting;
 static volatile bool s_mdnsReady = false, s_rescan = true, s_otaActive = false;
 static String s_ssid, s_pass, s_name, s_host, s_portalPass;
+static String s_otaPass;   // optional password for updates over Wi-Fi (empty = none)
 static bool s_otaStarted = false;
 static uint32_t s_rebootAt = 0, s_portalAt = 0, s_connectingSince = 0;
 static void (*s_otaStart)() = nullptr;
@@ -118,6 +119,21 @@ static bool httpPost(IPAddress ip, const char* path, const char* body) {
   h.end();
   if (code != 200) Serial.printf("POST %s%s -> %d\n", ip.toString().c_str(), path, code);
   return code == 200;
+}
+
+// The controller's knob "Back to Auto after" setting, which the panel's Manual follows too,
+// so a level set on the panel returns to the schedule just like one set with the knob.
+static void readConfig(IPAddress ip) {
+  String body;
+  int code = httpGet(ip, "/api/config", body);
+  JsonDocument filter; filter["knob"]["timeoutMin"] = true;
+  JsonDocument d;
+  bool ok = code == 200 && !deserializeJson(d, body, DeserializationOption::Filter(filter));
+  Guard g;
+  int i = findIp(ip);
+  if (i < 0) return;
+  s_ctrl[i].cfgAtMs = millis() | 1;   // retried in 60 s even when it failed
+  if (ok) s_ctrl[i].autoReturnMin = constrain((int)(d["knob"]["timeoutMin"] | 0), 0, 1440);
 }
 
 static bool parseStatus(const String& body, CtrlStatus& st) {
@@ -261,6 +277,12 @@ static void worker(void*) {
     }
     if (sendPending()) { lastPoll = millis(); continue; }
     if (count && sel != IPAddress() && now - lastPoll > 1500) { poll(sel, false); lastPoll = millis(); continue; }
+    // the selected controller's auto-return time: at once after a selection, then every minute
+    {
+      bool due = false;
+      { Guard g; int i = findIp(sel); due = i >= 0 && s_ctrl[i].online && (!s_ctrl[i].cfgAtMs || now - s_ctrl[i].cfgAtMs > 60000); }
+      if (due) { readConfig(sel); continue; }
+    }
     // the others, one per pass every 5 s, so a dead one never holds up the shown controller
     if (count > 1 && now - lastOther > 5000) {
       IPAddress ip;
@@ -292,8 +314,12 @@ static String portalPage(const String& msg) {
   p += F("<form method=post action=/save accept-charset=utf-8><label>Network<select name=ssid>");
   p += s_scanOptions;
   p += F("</select></label><label>or type its name<input name=ssid2 maxlength=32 placeholder='hidden network'></label>"
-         "<label>Password (empty for an open network)<input name=pass type=password maxlength=64></label>"
-         "<button>Save and connect</button></form>");
+         "<label>Password (empty for an open network)<input name=pass type=password maxlength=64></label>");
+  p += s_otaPass.length()
+     ? F("<label>Update password (optional; one is set: leave empty to keep it)<input name=ota type=password maxlength=63></label>"
+         "<label><input name=otaclear type=checkbox style='width:auto'> remove the update password</label>")
+     : F("<label>Update password (optional: needed to flash the panel over Wi-Fi)<input name=ota type=password maxlength=63></label>");
+  p += F("<button>Save and connect</button></form>");
   return p;
 }
 
@@ -316,6 +342,8 @@ static void handleSave() {
   Preferences p; p.begin("panel", false);
   p.putString("ssid", ssid); p.putString("pass", pass);
   p.end();
+  if (s_web->hasArg("otaclear")) netSetOtaPassword("");
+  else if (s_web->arg("ota").length()) netSetOtaPassword(s_web->arg("ota"));
   s_web->send(200, "text/html; charset=utf-8",
               "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><h2>Saved</h2>"
               "<p>The panel restarts and joins " + htmlEsc(ssid) + ".</p>");
@@ -367,7 +395,7 @@ void netBegin() {
   // read only keys that exist: a missing one makes Preferences log an error
   Preferences p; p.begin("panel", false);
   auto get = [&](const char* k) { return p.isKey(k) ? p.getString(k, "") : String(); };
-  s_ssid = get("ssid"); s_pass = get("pass");
+  s_ssid = get("ssid"); s_pass = get("pass"); s_otaPass = get("otapass");
   String known = get("known"), sel = get("sel");
   p.end();
   // remembered controllers come back at once, before discovery has run
@@ -418,6 +446,7 @@ void netLoop() {
   if (up && s_state != NetState::Connected) {
     if (!s_otaStarted) {   // ArduinoOTA also starts mDNS, which discovery uses
       ArduinoOTA.setHostname(s_host.c_str());
+      if (s_otaPass.length()) ArduinoOTA.setPassword(s_otaPass.c_str());
       ArduinoOTA.begin();
       s_otaStarted = true;
     }
@@ -433,6 +462,17 @@ void netLoop() {
   }
   if (s_otaStarted) ArduinoOTA.handle();
 }
+
+bool netSetOtaPassword(const String& pw) {
+  if (pw.length() > 63) return false;
+  s_otaPass = pw;
+  Preferences p; p.begin("panel", false);
+  if (pw.length()) p.putString("otapass", pw); else if (p.isKey("otapass")) p.remove("otapass");
+  p.end();
+  ArduinoOTA.setPassword(pw.c_str());   // takes effect at the next update, no restart needed
+  return true;
+}
+bool netHasOtaPassword() { return s_otaPass.length() > 0; }
 
 NetState netState() { return s_state; }
 uint32_t netVersion() { return __atomic_load_n(&s_version, __ATOMIC_RELAXED); }
@@ -475,9 +515,9 @@ void netSetMode(IPAddress target, const char* mode, uint32_t timeoutS) {
   s_pend.mode = true; s_pend.modeTarget = target;
 }
 
-void netSetManual(IPAddress target, const float* levels, int n) {
+void netSetManual(IPAddress target, const float* levels, int n, uint32_t timeoutS) {
   Guard g;
-  int k = snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"manual\",\"levels\":[");
+  int k = snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"manual\",\"timeoutS\":%lu,\"levels\":[", (unsigned long)timeoutS);
   for (int i = 0; i < n && k < (int)sizeof(s_pend.modeBody) - 12; i++)
     k += snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "%s%.1f", i ? "," : "", constrain(levels[i], 0.0f, 100.0f));
   snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "]}");

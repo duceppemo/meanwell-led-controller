@@ -421,7 +421,7 @@ void sendDrag(bool final) {
   // carry the first channel's old level
   float levels[MAX_CH];
   for (int i = 0; i < c->st.nch; i++) levels[i] = held(s_holdCh[i]) ? s_holdCh[i].v : c->st.ch[i].manual;
-  netSetManual(c->ip, levels, c->st.nch);
+  netSetManual(c->ip, levels, c->st.nch, c->autoReturnMin * 60UL);   // each drag restarts it, like a knob click
 }
 
 void action(uint8_t id) {
@@ -461,7 +461,7 @@ void action(uint8_t id) {
         float levels[MAX_CH];
         for (int i = 0; i < c->st.nch; i++) levels[i] = roundf(c->st.ch[i].base);
         clearHolds();
-        netSetManual(c->ip, levels, c->st.nch);
+        netSetManual(c->ip, levels, c->st.nch, c->autoReturnMin * 60UL);
       }
       break;
   }

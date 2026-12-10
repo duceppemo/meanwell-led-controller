@@ -29,7 +29,8 @@ panel can drive every controller on the network.
     web UI's channel colours; in Manual, drag a bar's white knob to set that channel (a
     press elsewhere on the bar does nothing);
   - master slider, sent when you let go (the controller saves master to flash);
-  - **Auto**, **Manual** (starts from the current level, like the web UI), **Off** and
+  - **Auto**, **Manual** (starts from the current level, like the web UI, and returns to
+    Auto after the controller's knob *Back to Auto after* time, like the knob), **Off** and
     **30 min off** (timed pause, back to Auto by itself).
 - **Settings:** panel name and firmware, Wi-Fi and IP, controllers known / answering,
   search again, calibrate touch (keeps the old calibration if the new one fails), forget
@@ -69,6 +70,17 @@ After that, update over Wi-Fi, no buttons:
 pio run -e cyd-ota -t upload --upload-port <panel IP>
 ```
 
+**Optional update password.** With none set (the default), anyone on the network can
+update the panel. To require one, set it on the panel's Wi-Fi setup page (*Update
+password*), or over USB on its serial console with `otapass <password>` (`otapass` alone
+removes it). Then put the same password in the `PANEL_OTA_PASS` environment variable
+before uploading, for example in PowerShell:
+
+```powershell
+$env:PANEL_OTA_PASS = "your password"
+pio run -e cyd-ota -t upload --upload-port <panel IP>
+```
+
 The partition table is `min_spiffs.csv` (two 1.9 MB app slots), the same as the
 controllers.
 
@@ -88,5 +100,5 @@ every 5 s; `POST /api/mode` (channel drags at most 4 per second) and `POST /api/
 Each command carries the controller it was meant for, so switching controllers never
 redirects it.
 
-Updates over Wi-Fi have no password, like the controllers' own: keep the panel on a
-trusted network.
+Updates over Wi-Fi have no password unless one is set (see *Optional update password*
+above); without one, keep the panel on a trusted network.

@@ -30,6 +30,8 @@ struct Controller {
   uint8_t failures = 0;
   uint32_t lastOkMs = 0;
   CtrlStatus st = {};
+  uint16_t autoReturnMin = 0;   // the controller's knob "Back to Auto after" (0 = never); the panel's Manual uses it too
+  uint32_t cfgAtMs = 0;         // when it was last read from /api/config (0 = not yet)
 };
 
 enum class NetState : uint8_t { Connecting, Connected, Portal };
@@ -53,8 +55,10 @@ void ctrlLabel(const Controller& c, char* out, size_t n);   // name if renamed, 
 
 // commands, each to an explicit controller; the newest replaces an unsent older one
 void netSetMode(IPAddress target, const char* mode, uint32_t timeoutS = 0);
-void netSetManual(IPAddress target, const float* levels, int n);
+void netSetManual(IPAddress target, const float* levels, int n, uint32_t timeoutS = 0);   // timeoutS: back to Auto after
 void netSetMaster(IPAddress target, float pct);
 
+bool netSetOtaPassword(const String& pw);   // "" removes it; saved in NVS
+bool netHasOtaPassword();
 void netStartPortal();                   // Wi-Fi setup access point with a web page
 void netSetOtaHooks(void (*start)(), void (*progress)(unsigned, unsigned), void (*error)());

@@ -42,6 +42,17 @@ Later updates go over Wi-Fi, no buttons:
 pio run -e cyd-ota -t upload --upload-port <panel IP>
 ```
 
+**Optional update password.** With none set (the default), anyone on the network can
+update the panel. To require one, set it on the panel's Wi-Fi setup page (*Update
+password*), or over USB on its serial console with `otapass <password>` (`otapass` alone
+removes it). Then put the same password in the `PANEL_OTA_PASS` environment variable
+before uploading, for example in PowerShell:
+
+```powershell
+$env:PANEL_OTA_PASS = "your password"
+pio run -e cyd-ota -t upload --upload-port <panel IP>
+```
+
 The panel's IP is on its settings screen. If an update reports "No response from
 device", run it again.
 
@@ -56,7 +67,7 @@ The dashboard shows one controller at a time.
 | **Channel bars** | Up to three enabled channels, in the web UI's colours, with a white marker at the level the light is heading for. In **Manual**, drag a bar's white knob to set that channel; a press elsewhere on the bar does nothing. If a controller has more channels, the third row says how many more there are in the web UI. |
 | **Master** | Drag the knob to scale every channel. The new value is sent when you let go. |
 | **Auto** | back to the schedule |
-| **Manual** | starts Manual from the level the light is at |
+| **Manual** | starts Manual from the level the light is at. Like the knob, it goes back to Auto by itself after the controller's *Back to Auto after* time (web UI, Settings → Knob); each drag restarts that time. With 0 there, Manual stays until you tap Auto. |
 | **Off** | lights off until you choose another mode |
 | **30 min off** | lights off for 30 minutes, then back to Auto by itself |
 
@@ -88,8 +99,8 @@ the panel ever reacts without being touched, choose a firmer level.
 - A controller that gets a new IP address from the router is followed by its hostname.
   Give controllers distinct hostnames (Settings → Device in their web UI); two boards that
   both still use the old default `ledctrl` can be confused with each other.
-- Like the controllers, the panel has no password for updates over Wi-Fi: keep it on a
-  trusted network.
+- Updates over Wi-Fi need no password unless you set one (see *Optional update
+  password* above). Without one, keep the panel on a trusted network.
 - A resistive screen only senses a touch once its top film is pressed against the layer
   below, so even the lightest level needs a definite press. A fingernail or stylus works
   better than a fingertip.
