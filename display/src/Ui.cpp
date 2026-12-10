@@ -236,12 +236,19 @@ void dashDynamic() {
   }
 
   // clock, temperature and humidity, or the offline warning
-  char info[40];
-  const char* hhmm = strlen(st.clock) >= 16 ? st.clock + 11 : "--:--";
+  // in the controller's units (Settings → Units in its web UI); the API is always 24 h and °C
+  char info[40], hhmm[8] = "--:--";
+  if (strlen(st.clock) >= 16) {
+    int h = atoi(st.clock + 11);
+    if (c->clock12) snprintf(hhmm, sizeof(hhmm), "%d:%.2s%c", (h % 12) ? h % 12 : 12, st.clock + 14, h < 12 ? 'a' : 'p');
+    else snprintf(hhmm, sizeof(hhmm), "%.5s", st.clock + 11);
+  }
+  float t = c->tempF ? st.temp * 9 / 5 + 32 : st.temp;
+  char u = c->tempF ? 'F' : 'C';
   if (!c->online) snprintf(info, sizeof(info), "not answering");
-  else if (st.hasTemp && st.hasHum) snprintf(info, sizeof(info), "%.5s %.1fC %.0f%%", hhmm, st.temp, st.hum);
-  else if (st.hasTemp) snprintf(info, sizeof(info), "%.5s  %.1f C", hhmm, st.temp);
-  else snprintf(info, sizeof(info), "%.5s", hhmm);
+  else if (st.hasTemp && st.hasHum) snprintf(info, sizeof(info), "%s %.1f%c %.0f%%", hhmm, t, u, st.hum);
+  else if (st.hasTemp) snprintf(info, sizeof(info), "%s  %.1f %c", hhmm, t, u);
+  else snprintf(info, sizeof(info), "%s", hhmm);
   text(2, 172, 36, 142, 24, info, c->online ? MUTED : DANGER, BG, Datum::middle_right);
 
   bool manual = isManual(c);

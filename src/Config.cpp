@@ -129,6 +129,7 @@ void configDefaults() {
   cfg.relayPin = -1; cfg.relayActiveLow = false; cfg.relayOffDelayS = 60;
   cfg.knobA = DEFAULT_KNOB_A; cfg.knobB = DEFAULT_KNOB_B; cfg.knobBtn = DEFAULT_KNOB_BTN;
   cfg.knobStepPct = 2; cfg.knobDivider = 4; cfg.knobReverse = false; cfg.knobTimeoutMin = 0;
+  cfg.clock12 = false; cfg.tempF = false;
 }
 
 void configToJson(JsonObject o, bool includeSecrets) {
@@ -172,6 +173,8 @@ void configToJson(JsonObject o, bool includeSecrets) {
   k["a"] = cfg.knobA; k["b"] = cfg.knobB; k["btn"] = cfg.knobBtn;
   k["step"] = cfg.knobStepPct; k["div"] = cfg.knobDivider; k["reverse"] = cfg.knobReverse;
   k["timeoutMin"] = cfg.knobTimeoutMin;
+  JsonObject u = o["units"].to<JsonObject>();
+  u["clock"] = cfg.clock12 ? "12h" : "24h"; u["temp"] = cfg.tempF ? "F" : "C";
 }
 
 void configFromJson(JsonObjectConst o) {
@@ -250,6 +253,9 @@ void configFromJson(JsonObjectConst o) {
   cfg.knobDivider = (div == 1 || div == 2) ? div : 4;
   cfg.knobReverse = k["reverse"] | cfg.knobReverse;
   cfg.knobTimeoutMin = constrain((int)(k["timeoutMin"] | (int)cfg.knobTimeoutMin), 0, 1440);
+  JsonObjectConst u = o["units"];
+  if (u["clock"].is<const char*>()) cfg.clock12 = !strcmp(u["clock"], "12h");
+  if (u["temp"].is<const char*>()) cfg.tempF = !strcmp(u["temp"], "F");
 }
 
 bool configLoad() {

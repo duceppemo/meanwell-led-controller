@@ -60,6 +60,10 @@ struct Config {
   uint8_t  knobDivider;     // quadrature steps per detent: 4 (most EC11) or 2 (half-step)
   bool     knobReverse;
   uint16_t knobTimeoutMin;  // 0 = stay in Manual until the knob is pressed
+  // How the web UI and the touch panel show times and temperatures. Display only: the API
+  // and every setting stay in 24 h time and degrees Celsius.
+  bool clock12;             // 12-hour clock (6:30 PM) instead of 24-hour (18:30)
+  bool tempF;               // degrees Fahrenheit instead of Celsius
 };
 
 extern Config cfg;

@@ -122,18 +122,22 @@ static bool httpPost(IPAddress ip, const char* path, const char* body) {
 }
 
 // The controller's knob "Back to Auto after" setting, which the panel's Manual follows too,
-// so a level set on the panel returns to the schedule just like one set with the knob.
+// so a level set on the panel returns to the schedule just like one set with the knob, and
+// its display units (12 / 24 h clock, °C / °F).
 static void readConfig(IPAddress ip) {
   String body;
   int code = httpGet(ip, "/api/config", body);
-  JsonDocument filter; filter["knob"]["timeoutMin"] = true;
+  JsonDocument filter; filter["knob"]["timeoutMin"] = true; filter["units"] = true;
   JsonDocument d;
   bool ok = code == 200 && !deserializeJson(d, body, DeserializationOption::Filter(filter));
   Guard g;
   int i = findIp(ip);
   if (i < 0) return;
   s_ctrl[i].cfgAtMs = millis() | 1;   // retried in 60 s even when it failed
-  if (ok) s_ctrl[i].autoReturnMin = constrain((int)(d["knob"]["timeoutMin"] | 0), 0, 1440);
+  if (!ok) return;
+  s_ctrl[i].autoReturnMin = constrain((int)(d["knob"]["timeoutMin"] | 0), 0, 1440);
+  s_ctrl[i].clock12 = !strcmp(d["units"]["clock"] | "24h", "12h");
+  s_ctrl[i].tempF = !strcmp(d["units"]["temp"] | "C", "F");
 }
 
 static bool parseStatus(const String& body, CtrlStatus& st) {

@@ -48,6 +48,24 @@ function toast(msg, err) {
 }
 const fail = e => toast(e.message || String(e), true);
 function hhmm(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+// Display units from Settings → Units. The API and the config always use 24 h and °C.
+const is12 = () => !!(cfg && cfg.units && cfg.units.clock === '12h');
+const isF = () => !!(cfg && cfg.units && cfg.units.temp === 'F');
+const tUnit = () => isF() ? '°F' : '°C';
+const cToU = c => isF() ? c * 9 / 5 + 32 : c;
+function h12(h) { return ((h % 12) || 12) + ''; }
+// minutes since midnight as shown to the user (hhmm() stays 24 h: it feeds <input type="time">)
+function clk(m) {
+  m = ((Math.round(m) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
+  return is12() ? h12(h) + ':' + mm + (h < 12 ? ' AM' : ' PM') : String(h).padStart(2, '0') + ':' + mm;
+}
+// the controller's "YYYY-MM-DD HH:MM:SS"
+function nowText(s) {
+  const m = /^(.*) (\d\d):(\d\d):(\d\d)$/.exec(s || '');
+  if (!m || !is12()) return s;
+  return m[1] + ' ' + h12(+m[2]) + ':' + m[3] + ':' + m[4] + (+m[2] < 12 ? ' AM' : ' PM');
+}
 function toMin(s) { const [h, m] = (s || '0:0').split(':').map(Number); return (h * 60 + m) % 1440; }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function fmt(v, d = 0) { return (v == null || isNaN(v)) ? '–' : Number(v).toFixed(d); }
@@ -56,8 +74,14 @@ function setPath(o, p, v) { const ks = p.split('.'); let a = o; for (let i = 0; 
 function bindForm(root, obj) {
   root.querySelectorAll('[data-k]').forEach(el => {
     const v = getPath(obj, el.dataset.k);
-    if (el.type === 'checkbox') el.checked = !!v; else el.value = v == null ? '' : v;
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if ('temp' in el.dataset) {
+      // shown in the chosen unit; the unit is remembered so readForm converts back correctly
+      el.dataset.unit = isF() ? 'F' : 'C';
+      el.value = v == null ? '' : Math.round(cToU(v) * 10) / 10;
+    } else el.value = v == null ? '' : v;
   });
+  root.querySelectorAll('.tu').forEach(e => e.textContent = tUnit());
 }
 // Browser validation (min, max, step, pattern, minlength) never runs because the forms are
 // not submitted, so check it here. Returns false and points at the first bad field.
@@ -88,6 +112,7 @@ function readForm(root, obj) {
     if (el.type === 'checkbox') v = el.checked;
     else if (el.type === 'number' || 'num' in el.dataset) v = el.value === '' ? getPath(obj, el.dataset.k) : Number(el.value);
     else v = el.value;
+    if ('temp' in el.dataset && el.dataset.unit === 'F' && el.value !== '') v = Math.round((v - 32) * 5 / 9 * 100) / 100;
     setPath(obj, el.dataset.k, v);
   });
 }
@@ -103,13 +128,13 @@ $$('nav button').forEach(b => b.onclick = () => {
 function renderStatus() {
   const e = st.engine;
   $('#devName').textContent = st.name;
-  $('#clock').textContent = st.time.now + (st.time.synced ? '' : st.time.approx ? ' (approx.)' : ' (clock not set)');
+  $('#clock').textContent = nowText(st.time.now) + (st.time.synced ? '' : st.time.approx ? ' (approx.)' : ' (clock not set)');
   const pm = $('#pillMode');
   pm.textContent = e.mode.toUpperCase() + (e.mode === 'manual' && e.manualSource === 'knob' ? ' · KNOB' : '') +
     (e.modeTimeoutS > 0 ? ' · ' + Math.ceil(e.modeTimeoutS / 60) + ' min' : '');
   pm.className = 'pill m-' + e.mode;
   $('#pillWifi').textContent = st.wifi.connected ? st.wifi.ssid + ' ' + st.wifi.rssi + ' dBm' : st.wifi.ap ? 'AP ' + st.wifi.apSsid : 'offline';
-  $('#pillTemp').textContent = st.sensors.temp == null ? 'no temp sensor' : fmt(st.sensors.temp, 1) + ' °C' + (st.sensors.hum != null ? ' · ' + fmt(st.sensors.hum) + ' %RH' : '');
+  $('#pillTemp').textContent = st.sensors.temp == null ? 'no temp sensor' : fmt(cToU(st.sensors.temp), 1) + ' ' + tUnit() + (st.sensors.hum != null ? ' · ' + fmt(st.sensors.hum) + ' %RH' : '');
   $$('#modeBtns button').forEach(b => b.classList.toggle('active', b.dataset.mode === e.mode));
   if (document.activeElement !== $('#master')) $('#master').value = st.master;
   $('#masterVal').textContent = fmt(st.master) + ' %';
@@ -143,7 +168,7 @@ function renderStatus() {
   $('#nowRelay').textContent = e.relay ? 'on' : 'off';
   $('#btnAcclNow').disabled = !st.time.known;
   $('#btnAcclNow').title = st.time.known ? '' : 'Set the clock first (Settings → Time)';
-  $('#btnPreview').textContent = e.mode === 'preview' ? 'Stop preview (' + hhmm(e.simMinute || 0) + ')' : 'Preview day (60 s)';
+  $('#btnPreview').textContent = e.mode === 'preview' ? 'Stop preview (' + clk(e.simMinute || 0) + ')' : 'Preview day (60 s)';
   $('#btnStorm').textContent = e.stormS > 0 ? 'Stop storm (' + e.stormS + ' s)' : 'Storm (60 s)';
   if ($('#tab-sched').classList.contains('active')) drawGraph();
   if ($('#tab-sys').classList.contains('active')) renderSys();
@@ -233,7 +258,7 @@ function drawGraph() {
   const L = 34, R = 10, T = 10, B = 22, w = W - L - R, h = H - T - B;
   const X = m => L + m / 1440 * w, Y = l => T + h - l / 100 * h;
   g.strokeStyle = '#2a3441'; g.fillStyle = '#8b98a5'; g.font = '11px system-ui'; g.lineWidth = 1;
-  for (let hr = 0; hr <= 24; hr += 3) { g.beginPath(); g.moveTo(X(hr * 60), T); g.lineTo(X(hr * 60), T + h); g.stroke(); g.textAlign = 'center'; g.fillText(String(hr).padStart(2, '0'), X(hr * 60), H - 6); }
+  for (let hr = 0; hr <= 24; hr += 3) { g.beginPath(); g.moveTo(X(hr * 60), T); g.lineTo(X(hr * 60), T + h); g.stroke(); g.textAlign = 'center'; g.fillText(is12() ? h12(hr) + (hr % 24 < 12 ? 'a' : 'p') : String(hr).padStart(2, '0'), X(hr * 60), H - 6); }
   for (let l = 0; l <= 100; l += 25) { g.beginPath(); g.moveTo(L, Y(l)); g.lineTo(L + w, Y(l)); g.stroke(); g.textAlign = 'right'; g.fillText(l, L - 5, Y(l) + 4); }
   const p = curP();
   for (let c = 0; c < cfg.numChannels; c++) {
@@ -348,8 +373,12 @@ function renderSet() {
 }
 $('#btnSaveSet').onclick = async () => {
   if (!formValid($('#setForm'))) return;
+  const units = JSON.stringify(cfg.units);
   readForm($('#setForm'), cfg);
-  try { await api('config', configBody()); toast('Settings saved'); await loadConfig('set'); } catch (e) { fail(e); }
+  try {
+    await api('config', configBody()); toast('Settings saved'); await loadConfig('set');
+    if (JSON.stringify(cfg.units) !== units) { renderFx(); if (st) renderStatus(); }   // show everything in the new units
+  } catch (e) { fail(e); }
 };
 $('#btnScan').onclick = async () => {
   $('#wifiState').textContent = 'scanning…';
@@ -439,7 +468,7 @@ function knobText(k) {
 function renderSys() {
   const up = st.uptimeS, d = Math.floor(up / 86400), hh = Math.floor(up % 86400 / 3600), mm = Math.floor(up % 3600 / 60);
   const rows = [['Firmware', st.fw], ['Uptime', (d ? d + 'd ' : '') + hh + 'h ' + mm + 'm'], ['Free heap', Math.round(st.heap / 1024) + ' kB'],
-    ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', st.time.now + ' (' + st.time.tz + ')'],
+    ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', nowText(st.time.now) + ' (' + st.time.tz + ')'],
     ['Temperature from', { sht31: 'SHT31-D (temperature and humidity)', ds18b20: 'DS18B20', external: 'external (posted to the API)' }[st.sensors.source] || 'no sensor'],
     ['Knob', knobText(st.knobDiag)],
     ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];

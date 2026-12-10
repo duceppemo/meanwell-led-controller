@@ -5,6 +5,18 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+### Controller firmware 0.3.3
+
+- **Units:** Settings → Units chooses a 12- or 24-hour clock and °C or °F. The web UI
+  shows the clock, the schedule graph, the temperature and the thermal protection settings
+  in them. The API and the stored settings stay in 24-hour time and °C. The time fields of
+  the schedule editor keep the browser's own format.
+
+### Touch panel 0.3.6
+
+- The clock and temperature on the mode line follow the controller's units (12-hour shows
+  as `6:30p`).
+
 ### Controller firmware 0.3.2
 
 - Wi-Fi setup reports the result: after *Connect*, the page shows *Connected* with the

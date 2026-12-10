@@ -33,6 +33,8 @@ struct Controller {
   CtrlStatus st = {};
   uint16_t autoReturnMin = 0;   // the controller's knob "Back to Auto after" (0 = never); the panel's Manual uses it too
   uint32_t cfgAtMs = 0;         // when it was last read from /api/config (0 = not yet)
+  bool clock12 = false;         // the controller's Settings → Units (controller 0.3.3+)
+  bool tempF = false;
 };
 
 enum class NetState : uint8_t { Connecting, Connected, Portal };
