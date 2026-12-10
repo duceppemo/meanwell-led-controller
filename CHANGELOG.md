@@ -5,6 +5,10 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+## Controller 0.3.0 · panel 0.3.5 (2026-12-10)
+
+The controller firmware is unchanged from the previous release.
+
 ### Touch panel 0.3.5
 
 - The clock, temperature and humidity fit on the mode line; in 0.3.4 the humidity was cut
