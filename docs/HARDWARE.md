@@ -110,14 +110,15 @@ unnecessary: options A–C work just as well with Invert ticked.
 
 ## Default pin maps
 
-| Target | PWM channels (GPIO) | 1-Wire | Button | Status LED |
+| Target | PWM channels (GPIO) | Sensor | Button | Status LED |
 |---|---|---|---|---|
-| esp32dev (WROOM-32) | 25, 26, 27, 22, 32, 33, 13, 23 | 4 | 0 (BOOT) | 2 (on-board LED) |
-| **xiao-c3** (Seeed XIAO ESP32-C3) | 3, 7, 10 (D1, D5, D10); 1 channel enabled by default | 21 (D6) | 9 (BOOT) | none; knob on D2/D3/D4 (GPIO 4/5/6), suggested relay pin D7 (GPIO 20) |
-| esp32-c3-devkitm-1 | 3, 4, 5, 6, 7, 10 | 1 | 9 (BOOT) | on-board RGB LED (GPIO 8) |
-| esp32-s3-devkitc-1 | 4, 5, 6, 7, 15, 16, 17, 18 | 8 | 0 (BOOT) | on-board RGB LED (GPIO 48 on v1.0; v1.1 moved it to GPIO 38, so the blink only works on v1.0) |
+| esp32dev (WROOM-32) | 25, 26, 27, 22, 32, 33, 13, 23 | 1-Wire 4 | 0 (BOOT) | 2 (on-board LED) |
+| **xiao-c3** (Seeed XIAO ESP32-C3) | 3, 7, 10 (D1, D5, D10); 1 channel enabled by default | SHT31-D I2C: SDA 21 (D6), SCL 20 (D7); no 1-Wire | 9 (BOOT) | none; knob on D2/D3/D4 (GPIO 4/5/6); with one channel, D5 (GPIO 7) is free for a relay |
+| esp32-c3-devkitm-1 | 3, 4, 5, 6, 7, 10 | 1-Wire 1 | 9 (BOOT) | on-board RGB LED (GPIO 8) |
+| esp32-s3-devkitc-1 | 4, 5, 6, 7, 15, 16, 17, 18 | 1-Wire 8 | 0 (BOOT) | on-board RGB LED (GPIO 48 on v1.0; v1.1 moved it to GPIO 38, so the blink only works on v1.0) |
 
-Pins are only defaults and can be changed from the web UI. Avoid GPIO 0, 2, 12, 15 on
+Pins are only defaults and can be changed from the web UI. The SHT31-D's I2C pins are off
+by default except on the XIAO; set them in Settings → Sensors on the other boards. Avoid GPIO 0, 2, 12, 15 on
 the classic ESP32 for outputs (boot strapping pins), GPIO 14 (pulses during boot) and
 GPIO 34–39 (input only). On the C3 avoid GPIO 2, 8, 9 (strapping) and 18/19 (USB).
 
@@ -126,7 +127,7 @@ classic ESP32, 12–17 on the C3, 26–37 on the S3), the USB pins, and input-on
 outputs. A refused pin keeps its previous value, which also protects a board from a backup
 made on a different board type.
 
-![Header pinouts of the XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its firmware default: PWM channels, 1-Wire, button, LEDs, UART, and pins to avoid](images/pin_maps.svg)
+![Header pinouts of the XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its firmware default: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid](images/pin_maps.svg)
 
 Header order is taken from the Espressif user guides (DevKitC V4, C3-DevKitM-1,
 S3-DevKitC-1 v1.1) and the standard XIAO footprint. Many "ESP32 dev board" clones use a
@@ -135,22 +136,22 @@ S3-DevKitC-1 v1.1) and the standard XIAO footprint. Many "ESP32 dev board" clone
 ### XIAO ESP32-C3 build (one board per driver)
 
 With a board at each light bar, each XIAO runs one channel: GPIO 3 (**D1**) drives the
-transistor stage, **D2/D3/D4** take the optional knob, **D6** (GPIO 21) takes the DS18B20,
-and **D7** (GPIO 20) is free for a relay. Power it from the 5 V pad or USB-C, not both at
-once unless a diode is in series with the 5 V pad (the perfboard has one). Attach the
-u.FL antenna; the board has no PCB antenna.
+transistor stage, **D2/D3/D4** take the optional knob, and **D6 / D7** (GPIO 21 / 20) are
+the SHT31-D's SDA / SCL. With one channel, **D5** (GPIO 7) is free for a relay. Power it from
+USB-C (the perfboard build) or the 5 V pad, not both at once unless a diode is in series
+with the 5 V pad. Attach the u.FL antenna; the board has no PCB antenna.
 
-D6 (GPIO 21) is also the chip's UART TX, so the ROM boot messages appear on the 1-Wire line
-for a moment at reset. The DS18B20 ignores them. D7 (GPIO 20) is UART RX. There is no user LED, so Wi-Fi state is only visible in the UI and serial
+D6 (GPIO 21) is also the chip's UART TX, so the ROM boot messages appear on SDA for a moment
+at reset. The sensor ignores them, because SCL stays still. D7 (GPIO 20) is UART RX. There is no user LED, so Wi-Fi state is only visible in the UI and serial
 log; the BOOT button still gives the 5 s access-point and 15 s factory-reset gestures.
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, DS18B20 header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back of the right edge, shaded zones where the RJ12 keystone jack and the encoder reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back of the right edge, shaded zones where the RJ12 keystone jack and the encoder reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
 2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
-It carries the open-collector stage from option A, the DS18B20 pull-up and a knob header,
+It carries the open-collector stage from option A, the sensor header for the SHT31-D and a knob header,
 and fits the printed enclosure, which holds it with four M2 × 4 mm screws. Keep the dashed
 circles round the mounting holes free of parts and wires.
 
@@ -189,7 +190,11 @@ name when you flip the board.
   the XIAO has its own supply capacitors.
 - The knob header J4 has a + pin at 3.3 V for a KY-040 module, fed through the insulated
   wire W1 on the component side. A bare encoder leaves it free.
-- There is no relay header. D7 is free if you want to wire a relay module by hand.
+- J3 goes to the enclosure's 3.5 mm 4-pole (TRRS) jack, and the SHT31-D hangs from it on
+  about 1 m of cable (see [Temperature and humidity sensor](#temperature-and-humidity-sensor)).
+  R3 is an extra pull-up on SDA; the breakout has its own on both lines.
+- There is no relay header. With one channel, D5 is free if you want to wire a relay
+  module by hand.
 
 Part numbers for everything on the board, and for the optional knob, sensor and relay,
 are in [BOM.md](BOM.md).
@@ -197,11 +202,46 @@ are in [BOM.md](BOM.md).
 The layout comes from `docs/images/gen_perfboard.py`, which also checks the wiring against
 the netlist before drawing. Edit the layout there and rerun it rather than editing the SVG.
 
-## Temperature sensor
+## Temperature and humidity sensor
 
-A **DS18B20** on the 1-Wire pin (4.7 kΩ pull-up to 3.3 V) enables heat-sink or canopy
-thermal protection: gradual dimming between two thresholds and a latched shutdown. Any
-external system can also post a temperature / humidity to `POST /api/sensors`.
+A local sensor enables thermal protection (gradual dimming between two thresholds and a
+latched shutdown) and shows in the web UI and on the touch panel. Two kinds are supported,
+and any external system can also post a temperature / humidity to `POST /api/sensors`. The
+firmware uses the SHT31-D first, then a DS18B20, then a posted value.
+
+### SHT31-D (temperature and humidity, I2C)
+
+A Sensirion **SHT31-D** breakout (Adafruit 2857: ±2 % RH, ±0.3 °C, 10 kΩ pull-ups on board)
+hung at canopy height. On the XIAO it uses SDA = **D6** (GPIO 21) and SCL = **D7**
+(GPIO 20) by default; on other boards set the pins in Settings → Sensors.
+
+It plugs into a 3.5 mm 4-pole (TRRS) jack on the enclosure, with about 1 m of 4-wire cable,
+so its height can follow the plants:
+
+| Plug contact | Signal | XIAO | Breakout pin |
+|---|---|---|---|
+| tip | SDA | D6 | SDA |
+| ring 1 (next to the tip) | SCL | D7 | SCL |
+| ring 2 | 3.3 V | 3V3 | VIN |
+| sleeve | GND | GND | GND |
+
+- Plug or unplug it with the USB power off: a 3.5 mm plug briefly touches the wrong
+  contacts while it slides in, which can reset the controller.
+- The firmware reads it every 10 s at 100 kHz, which is fine over 1 m. It finds a sensor
+  plugged in later by itself, and drops the reading after three failed reads in a row.
+- In its housing, leave the sensor open to the air (vents or a mesh window) and out of the
+  lamp's direct light, which would read high.
+- At canopy height, thermal protection follows the air temperature, not the heat sink's:
+  lower the thresholds in Settings → Protection to suit your plants (the defaults of
+  45 / 55 / 65 °C are meant for a heat sink).
+- Its address is 0x44 (the breakout's default) or 0x45; both are found.
+
+### DS18B20 (temperature only, 1-Wire)
+
+A **DS18B20** on the 1-Wire pin (4.7 kΩ pull-up to 3.3 V), for example on the LED bar's
+heat sink. It is off by default on the XIAO, where D6 is the SHT31-D's SDA: to use one there,
+set the I2C pins to -1 and the 1-Wire pin to 21 (D6), and wire it to J3's GND, SDA and VIN
+pins; R3 is its pull-up.
 
 ![DS18B20 wiring: 3V3 to VDD, D6 (GPIO21) to DQ with a 4.7 kΩ pull-up to 3V3, GND to GND, over a 3-wire cable to the sensor on the LED bar heat sink; TO-92 pinout GND-DQ-VDD, waterproof probe wire colours, parts and settings](images/ds18b20.svg)
 
@@ -212,7 +252,7 @@ external system can also post a temperature / humidity to `POST /api/sensors`.
   Swapping GND and VDD destroys the sensor. Probe wire colours vary by seller, so check
   them against that order before powering up.
 - The firmware reads the first sensor on the bus every 10 s. The default thresholds of
-  45 / 55 / 65 °C suit a sensor on the LED bar's heat sink. A local DS18B20 takes
+  45 / 55 / 65 °C suit a sensor on the LED bar's heat sink. A local sensor takes
   priority over a temperature posted to the API.
 - If the reading is lost (unplugged sensor, bad read, posted value older than 10 min), the
   firmware holds the last thermal state: a shutdown stays latched and derating stays where
@@ -287,7 +327,7 @@ everything is at 0 %. Use an opto-isolated relay module; drive it through its IN
 - Wire the contact so that mains reaches the driver only while the relay is energised (the
   normally-open contact). Then a controller without power also leaves the light off; see
   the warning under option A.
-- On the XIAO, D7 (GPIO 20) is the suggested pin. It is not driven during reset, so add a
+- On the XIAO with one channel, D5 (GPIO 7) is free (D7 is the SHT31-D's SCL). It is not driven during reset, so add a
   10 kΩ pull-down (or pull-up for an active-low module) to keep the relay off while the
   board boots.
 

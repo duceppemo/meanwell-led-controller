@@ -389,7 +389,7 @@ function renderSys() {
   const up = st.uptimeS, d = Math.floor(up / 86400), hh = Math.floor(up % 86400 / 3600), mm = Math.floor(up % 3600 / 60);
   const rows = [['Firmware', st.fw], ['Uptime', (d ? d + 'd ' : '') + hh + 'h ' + mm + 'm'], ['Free heap', Math.round(st.heap / 1024) + ' kB'],
     ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', st.time.now + ' (' + st.time.tz + ')'],
-    ['Local temp sensor', st.sensors.local ? 'DS18B20 found' : 'none'],
+    ['Temperature from', { sht31: 'SHT31-D (temperature and humidity)', ds18b20: 'DS18B20', external: 'external (posted to the API)' }[st.sensors.source] || 'no sensor'],
     ['Knob', knobText(st.knobDiag)],
     ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];
   $('#sysInfo').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');

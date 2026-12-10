@@ -55,7 +55,7 @@
 
 ### Protection and biology
 - **Acclimation**: new plants / corals start at X % and ramp to 100 % over N days.
-- **Thermal protection** with a DS18B20 or a temperature posted from outside: proportional
+- **Thermal protection** with an SHT31-D, a DS18B20 or a temperature posted from outside: proportional
   dimming between two thresholds, latched shutdown above a third, automatic recovery.
 - **Clock loss handling**: time is persisted to NVS every 5 min and restored at boot as
   "approximate" so a power cut without NTP does not leave the lights at a fallback level;
@@ -75,7 +75,7 @@
 
 ## Not implemented (ideas for later)
 - MQTT / Home Assistant discovery (REST works today).
-- Humidity-based dimming (Optic V3) — humidity can already be posted; add a rule.
+- Humidity-based dimming (Optic V3) — humidity comes from the SHT31-D or can be posted; add a rule.
 - Light-sensor feedback (PAR / lux) for constant-output control.
 - Per-weekday schedules; sunrise/sunset from geographic location (needs lat/long + solar math).
 - Logging / history graphs.

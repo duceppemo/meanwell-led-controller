@@ -18,6 +18,7 @@ struct CtrlStatus {
   char profile[24];
   char clock[24];      // "2026-12-09 10:51:21"
   bool hasTemp; float temp;
+  bool hasHum; float hum;   // %RH, from an SHT31-D (controller 0.3.0) or posted to the API
   float master;
   int32_t timeoutS;
   bool shutdown; float thermal;

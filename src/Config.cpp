@@ -125,6 +125,7 @@ void configDefaults() {
   cfg.acclEnabled = false; cfg.acclStart = 50; cfg.acclDays = 14; cfg.acclStartEpoch = 0;
   cfg.tempDimStart = 45; cfg.tempDimFull = 55; cfg.tempDimFloor = 30; cfg.tempShutdown = 65;
   cfg.oneWirePin = PIN_ONEWIRE;
+  cfg.i2cSda = PIN_I2C_SDA; cfg.i2cScl = PIN_I2C_SCL;
   cfg.relayPin = -1; cfg.relayActiveLow = false; cfg.relayOffDelayS = 60;
   cfg.knobA = DEFAULT_KNOB_A; cfg.knobB = DEFAULT_KNOB_B; cfg.knobBtn = DEFAULT_KNOB_BTN;
   cfg.knobStepPct = 2; cfg.knobDivider = 4; cfg.knobReverse = false; cfg.knobTimeoutMin = 0;
@@ -164,6 +165,7 @@ void configToJson(JsonObject o, bool includeSecrets) {
   pr["dimStart"] = cfg.tempDimStart; pr["dimFull"] = cfg.tempDimFull; pr["dimFloor"] = cfg.tempDimFloor; pr["shutdown"] = cfg.tempShutdown;
   JsonObject s = o["sensors"].to<JsonObject>();
   s["oneWirePin"] = cfg.oneWirePin;
+  s["i2cSda"] = cfg.i2cSda; s["i2cScl"] = cfg.i2cScl;
   JsonObject r = o["relay"].to<JsonObject>();
   r["pin"] = cfg.relayPin; r["activeLow"] = cfg.relayActiveLow; r["offDelay"] = cfg.relayOffDelayS;
   JsonObject k = o["knob"].to<JsonObject>();
@@ -233,6 +235,8 @@ void configFromJson(JsonObjectConst o) {
   if (cfg.tempDimFull <= cfg.tempDimStart) cfg.tempDimFull = cfg.tempDimStart + 1.0f;
   if (cfg.tempShutdown < cfg.tempDimFull) cfg.tempShutdown = cfg.tempDimFull;
   cfg.oneWirePin = pinFrom(o["sensors"]["oneWirePin"], cfg.oneWirePin, true, "1-Wire pin");
+  cfg.i2cSda = pinFrom(o["sensors"]["i2cSda"], cfg.i2cSda, true, "I2C SDA");
+  cfg.i2cScl = pinFrom(o["sensors"]["i2cScl"], cfg.i2cScl, true, "I2C SCL");
   JsonObjectConst r = o["relay"];
   cfg.relayPin = pinFrom(r["pin"], cfg.relayPin, true, "relay pin");
   cfg.relayActiveLow = r["activeLow"] | cfg.relayActiveLow;

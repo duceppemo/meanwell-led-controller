@@ -26,11 +26,11 @@ MOUNT_D = 2.4                                    # drawn hole diameter (M2)
 # ---------------------------------------------------------------- nets
 NET_COLOUR = {
     'GND': '#1f2328', '3V3': '#cf222e', '5V': '#bc4c00', 'VIN': '#bc4c00', 'PWM': '#d4a017',
-    'BASE': '#8c959f', 'DIM+': '#8250df', '1W': '#0969da',
+    'BASE': '#8c959f', 'DIM+': '#8250df', 'SDA': '#0969da', 'SCL': '#bf3989',
     'KA': '#1a7f37', 'KB': '#1a7f37', 'KSW': '#1a7f37',
 }
 NET_NAME = [('GND', 'GND'), ('3V3', '3.3 V'), ('PWM', 'PWM (D1)'),
-            ('BASE', 'Q1 base'), ('DIM+', 'DIM+'), ('1W', '1-Wire (D6)'), ('KA', 'knob D2–D4')]
+            ('BASE', 'Q1 base'), ('DIM+', 'DIM+'), ('SDA', 'SDA (D6)'), ('SCL', 'SCL (D7)'), ('KA', 'knob D2–D4')]
 
 # wires on the solder side: polylines through hole centres, orthogonal segments only
 TRACES = {
@@ -41,10 +41,11 @@ TRACES = {
              [(8, 2), (9, 2), (9, 13)],                       # XIAO GND to the bus
              [(3, 12), (3, 13)],                              # J3 GND
              [(15, 6), (15, 10), (19, 10)]],                  # Q1 emitter to DIM-
-    '3V3':  [[(8, 3), (7, 3), (7, 12), (5, 12)],              # under the XIAO, down to J3 VDD
+    '3V3':  [[(8, 3), (7, 3), (7, 11), (5, 11), (5, 12)],     # under the XIAO, down to J3 VDD
              [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)],      # J4 + via W1
              [(6, 10), (7, 10)]],                             # R3
-    '1W':   [[(2, 7), (2, 11), (4, 11), (4, 12)]],
+    'SDA':  [[(2, 7), (2, 11), (4, 11), (4, 12)]],
+    'SCL':  [[(8, 7), (8, 12), (6, 12)]],                     # D7 down to J3 SCL
     'PWM':  [[(2, 2), (3, 2), (3, 0), (11, 0), (11, 4)]],     # over the top of the XIAO to R1
     'BASE': [[(15, 4), (15, 5), (16, 5), (16, 6)],            # R1 to Q1 base
              [(11, 9), (11, 5), (15, 5)]],                    # R2 to the same node
@@ -54,17 +55,18 @@ TRACES = {
 # component pins: name -> list of (hole, net or None for not connected, pin label)
 XL = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6']
 XR = ['5V', 'GND', '3V3', 'D10', 'D9', 'D8', 'D7']
-XL_NET = {'D1': 'PWM', 'D2': 'KA', 'D3': 'KB', 'D4': 'KSW', 'D6': '1W'}
-XR_NET = {'GND': 'GND', '3V3': '3V3'}   # 5V unused: power comes in through the USB-C
+XL_NET = {'D1': 'PWM', 'D2': 'KA', 'D3': 'KB', 'D4': 'KSW', 'D6': 'SDA'}
+XR_NET = {'GND': 'GND', '3V3': '3V3', 'D7': 'SCL'}   # 5V unused: power comes in through the USB-C
 PARTS = {
     'U1': [((2, i + 1), XL_NET.get(n), n) for i, n in enumerate(XL)]
         + [((8, i + 1), XR_NET.get(n), n) for i, n in enumerate(XR)],
     'J4': [((0, 3), 'KA', 'CLK'), ((0, 4), 'KB', 'DT'), ((0, 5), 'KSW', 'SW'), ((0, 6), '3V3', '+'),
            ((0, 7), 'GND', 'GND')],
-    # insulated wire on the component side, over the 1-Wire wire underneath
+    # insulated wire on the component side, over the SDA wire underneath
     'W1': [((1, 9), '3V3', ''), ((6, 9), '3V3', '')],
-    'J3': [((3, 12), 'GND', 'GND'), ((4, 12), '1W', 'DQ'), ((5, 12), '3V3', 'VDD')],
-    'R3': [((2, 10), '1W', ''), ((6, 10), '3V3', '')],
+    # sensor header, wired to the 3.5 mm TRRS jack: SHT31-D (or a DS18B20 on GND / DQ / VDD)
+    'J3': [((3, 12), 'GND', 'GND'), ((4, 12), 'SDA', 'SDA'), ((5, 12), '3V3', 'VIN'), ((6, 12), 'SCL', 'SCL')],
+    'R3': [((2, 10), 'SDA', ''), ((6, 10), '3V3', '')],
     'R2': [((7, 9), '3V3', ''), ((11, 9), 'BASE', '')],      # bridges the GND and 5V wires
     'R1': [((11, 4), 'PWM', ''), ((15, 4), 'BASE', '')],
     # TO-92 with its flat face toward the top edge: E B C left to right for a BC547
@@ -309,8 +311,8 @@ def component_side():
     w(f'<text class="lbl" x="{x0 - 14}" y="{y0 - 5}">J4 knob</text>')
     # J3 sensor header
     x0, x1, y0, y1 = header('J3')
-    w(f'<text class="lbl" x="{(x0 + x1) / 2}" y="{y1 + 10}" text-anchor="middle">J3 DS18B20</text>')
-    # W1: insulated wire on top, arching over the 1-Wire wire below
+    w(f'<text class="lbl" x="{(x0 + x1) / 2}" y="{y1 + 10}" text-anchor="middle">J3 SHT31-D</text>')
+    # W1: insulated wire on top, arching over the SDA wire below
     xa, y = xy('top', 1, 9)
     xb, _ = xy('top', 6, 9)
     w(f'<path d="M{xa},{y} C{xa + 10},{y - 14} {xb - 10},{y - 14} {xb},{y}" fill="none" stroke="#cf222e" '
@@ -357,7 +359,7 @@ def solder_side():
             tag(c, r, label, 'r' if c == 2 else 'l', dy=-5)
     for (c, r), _, label in PARTS['J4']:
         tag(c, r, label, 'l')
-    for name, (c, r) in (('J4', (0, 2)), ('J3', (4, 13.65)), ('J2', (17.3, 3))):
+    for name, (c, r) in (('J4', (0, 2)), ('J3', (4.5, 13.65)), ('J2', (17.3, 3))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
     for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4, 9.55)),
@@ -376,7 +378,7 @@ w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 
 w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
 w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes '
   '(A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
-  'top left with USB-C at the top edge, knob header J4 on the left edge, DS18B20 header J3 and 5 V input terminal '
+  'top left with USB-C at the top edge, knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, '
   'screw terminal J2 for the RJ12 jack wires at the back of the right edge, power through the XIAO USB-C, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
   'with its flat face toward the top edge and one insulated wire W1. A shaded zone marks where the RJ12 jack sits above the board. Solder side: the '
   'same board flipped left to right with every wire coloured by net.</desc>')
@@ -419,9 +421,9 @@ rows = [
     ('', 'the bottom edge; with a 2N7000, R1 becomes 100 Ω'),
     ('R1', '1 kΩ ¼ W, PWM to base'),
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
-    ('R3', '4.7 kΩ ¼ W, 1-Wire pull-up'),
+    ('R3', '4.7 kΩ ¼ W, SDA pull-up (1-Wire with a DS18B20)'),
     ('J2', '2-way screw terminal 5.08 mm: RJ12 pin 2 DIM+, pin 5 DIM−'),
-    ('J3', '1×3 pin header, DS18B20 (GND · DQ · VDD)'),
+    ('J3', '1×4 pin header to the TRRS jack (GND · SDA · VIN · SCL)'),
     ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
     ('W1', 'insulated wire on top, 3.3 V to J4 +'),
     ('', '60 × 40 mm perfboard, 20 × 14 holes; tinned wire'),
@@ -454,7 +456,7 @@ steps = [
     ('', 'them at the far end: check with a meter. Never the LED output.'),
     ('7', 'Settings → Channels: tick Invert, Min % 8 (XLG) or 6 (HLG).'),
     ('', 'J4 + feeds a KY-040 module; a bare encoder leaves it free.'),
-    ('', 'Relay: D7 is free; wire a module to it by hand if needed.'),
+    ('', 'Relay: with one channel, D5 is free; wire a module by hand.'),
 ]
 y = cy + 46
 for n, text in steps:

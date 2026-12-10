@@ -11,7 +11,9 @@
   #define DEFAULT_KNOB_A   4   // D2  rotary encoder A
   #define DEFAULT_KNOB_B   5   // D3  rotary encoder B
   #define DEFAULT_KNOB_BTN 6   // D4  encoder push switch
-  #define PIN_ONEWIRE    21    // D6 (suggested relay pin if you add one: D7 = GPIO 20)
+  #define PIN_ONEWIRE    -1    // no DS18B20 by default: D6 is the SHT31-D's SDA
+  #define PIN_I2C_SDA    21    // D6  SHT31-D temperature / humidity sensor
+  #define PIN_I2C_SCL    20    // D7  (a relay, if added, can use D5 with one channel)
   #define PIN_STATUS_LED -1    // the XIAO has no user LED
   #define PIN_BUTTON     9     // BOOT button (D9)
 #elif defined(BOARD_ESP32_C3)
@@ -45,6 +47,10 @@
 // channel pins on the bigger boards. Set the pins in Settings -> Knob.
 #ifndef DEFAULT_INVERT
   #define DEFAULT_INVERT false                  // tick Invert in Settings for an inverting stage
+#endif
+#ifndef PIN_I2C_SDA          // SHT31-D: off by default on the bigger boards; set the pins in Settings
+  #define PIN_I2C_SDA    -1
+  #define PIN_I2C_SCL    -1
 #endif
 #ifndef DEFAULT_KNOB_A
   #define DEFAULT_KNOB_A   -1

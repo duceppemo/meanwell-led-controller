@@ -25,9 +25,9 @@ XIAO = dict(
     usb='top', module='ESP32-C3',
     left=[pin('D0·IO2', 'avoid', 'strapping'), pin('D1·IO3', 'ch', 'CH1'), pin('D2·IO4', 'knob', 'knob A'),
           pin('D3·IO5', 'knob', 'knob B'), pin('D4·IO6', 'knob', 'knob push'), pin('D5·IO7', 'ch', 'CH2'),
-          pin('D6·IO21', 'ow', '1-Wire')],
+          pin('D6·IO21', 'ow', 'SHT31 SDA')],
     right=[pin('5V'), pin('GND'), pin('3V3'), pin('D10·IO10', 'ch', 'CH3'), pin('D9·IO9', 'ui', 'BOOT btn'),
-           pin('D8·IO8', 'avoid', 'strapping'), pin('D7·IO20', 'relay', 'relay?')],
+           pin('D8·IO8', 'avoid', 'strapping'), pin('D7·IO20', 'ow', 'SHT31 SCL')],
     notes=['Front view, USB-C up. One channel (D1) enabled by default.',
            'Knob (rotary encoder) on D2–D4, its common pins to GND.',
            'No user LED. Attach the u.FL antenna.'],
@@ -161,7 +161,7 @@ H = LEG_Y + 58
 
 add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 add('<title>Default pin maps of the supported boards</title>')
-add('<desc>Header pinouts of the Seeed XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its default role in this firmware: PWM channels, 1-Wire, button, LEDs, UART, and pins to avoid (strapping, flash, USB, input only, PSRAM).</desc>')
+add('<desc>Header pinouts of the Seeed XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its default role in this firmware: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid (strapping, flash, USB, input only, PSRAM).</desc>')
 add('''<style>
   .panel{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
   .h{font-weight:600;font-size:15px;fill:#1f2328}
@@ -185,8 +185,8 @@ panel(X2, Y2, S3, rows2)
 # legend
 add(f'<rect class="panel" x="25" y="{LEG_Y}" width="910" height="40" rx="8"/>')
 lx = 44
-for label, role in (('CH1–CH8  PWM channel', 'ch'), ('1-Wire  DS18B20', 'ow'), ('button · LED · UART', 'ui'),
-                    ('knob', 'knob'), ('suggested relay pin', 'relay'), ('avoid: strapping · flash · USB · input only', 'avoid')):
+for label, role in (('CH1–CH8  PWM channel', 'ch'), ('sensor: DS18B20 · SHT31-D', 'ow'), ('button · LED · UART', 'ui'),
+                    ('knob', 'knob'), ('avoid: strapping · flash · USB · input only', 'avoid')):
     fill, stroke, tc = ROLE[role]
     add(f'<rect x="{lx}" y="{LEG_Y+13}" width="22" height="14" rx="7" fill="{fill}" stroke="{stroke}"/>')
     text(lx + 28, LEG_Y + 24, label, 's')

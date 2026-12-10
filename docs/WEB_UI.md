@@ -31,8 +31,8 @@ and their saved Invert setting; the new defaults only apply to fresh or factory-
 boards. Give each board its own hostname in Settings → Device, otherwise two of them clash
 on `ledctrl.local`.
 
-**Settings that take effect at the next reboot:** hostname (mDNS and OTA name), 1-Wire
-pin and knob pins. The UI labels say so next to each one.
+**Settings that take effect at the next reboot:** hostname (mDNS and OTA name), sensor
+pins (I2C and 1-Wire) and knob pins. The UI labels say so next to each one.
 
 ## Pages
 
@@ -41,7 +41,7 @@ pin and knob pins. The UI labels say so next to each one.
 | **Dashboard** | Live bars per channel (output, target marker, driver %), mode buttons Auto / Manual / Off, manual sliders, timed pause (15 min – 4 h, returns to Auto), master level, Preview day, Storm trigger, current moon / cloud / thermal / acclimation / relay state. |
 | **Schedule** | Profiles (up to 5, e.g. Seedling / Veg / Bloom): rename, add, delete, set active. Interactive 24 h graph of all channels, click to add a point, point table with time and level, smooth (cosine) toggle, sunrise/sunset wizard, copy curve to all channels. |
 | **Effects** | Lunar cycle (max % at full moon, per-channel opt-in), passing clouds (depth, min/max gap), lightning enable, acclimation (start %, days, start now), thermal protection thresholds. |
-| **Settings** | Device name, hostname, AP password (empty or 8–63 characters), Wi-Fi scan and connect, timezone and NTP, PWM frequency / resolution, max change rate (slew), level while the clock is unknown, relay pin / active low / off delay, 1-Wire pin, knob pins / % per click / steps per click / reverse / auto-return (also used by the touch panel's Manual), channel table (enable, name, GPIO, invert, min, max, gamma, moon, effects). Each Save sends only that page; the Wi-Fi network is changed with *Connect*, not with Save. |
+| **Settings** | Device name, hostname, AP password (empty or 8–63 characters), Wi-Fi scan and connect, timezone and NTP, PWM frequency / resolution, max change rate (slew), level while the clock is unknown, relay pin / active low / off delay, SHT31-D I2C pins and DS18B20 1-Wire pin, knob pins / % per click / steps per click / reverse / auto-return (also used by the touch panel's Manual), channel table (enable, name, GPIO, invert, min, max, gamma, moon, effects). Each Save sends only that page; the Wi-Fi network is changed with *Connect*, not with Save. |
 | **System** | Firmware version, uptime, heap, IP / MAC, settings-storage health, OTA upload (firmware or filesystem; the page reloads itself when the board is back), backup download and restore, reboot, start access point, factory reset. |
 
 The UI polls `/api/status` every 2 s (0.7 s during preview) and keeps working from the
@@ -83,7 +83,7 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 
 | Endpoint | Body / result |
 |---|---|
-| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{...}`, `sensors{temp,hum,local}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
+| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{...}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
 | `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use and AP passwords of 1–7 characters are refused (the old value stays). |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
@@ -94,7 +94,7 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 | `POST /api/preview` | `{"seconds": 60}` or `{"stop": true}` |
 | `POST /api/storm` | `{"seconds": 60}` or `{"stop": true}` (lightning must be enabled) |
 | `POST /api/acclimation/start` | `{"start": 50, "days": 14}` — enables and restarts acclimation now |
-| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min, and only when no local DS18B20 is found |
+| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min, and only when no local sensor (SHT31-D, DS18B20) gives a value |
 | `POST /api/time` | `{"epoch": 1760000000}` (UTC seconds) |
 | `GET /api/wifi/scan` | `{networks:[{ssid,rssi,secure}]}`; first call starts a scan and may return an empty list |
 | `POST /api/wifi` | `{"ssid": "...", "pass": "..."}` saves and connects |

@@ -63,7 +63,7 @@ The dashboard shows one controller at a time.
 | Area | What it does |
 |---|---|
 | **Top bar** | `<` `>` switch between controllers. The name is the controller's device name, or its hostname (`ledctrl-xxxx`) if it was never renamed. The three lines on the right open the settings. |
-| **Mode line** | Auto with the active schedule profile, Manual (with "knob" when set by the controller's knob), Off, Preview, or THERMAL SHUTDOWN. A timed mode shows the minutes left. On the right: the controller's clock and temperature. |
+| **Mode line** | Auto with the active schedule profile, Manual (with "knob" when set by the controller's knob), Off, Preview, or THERMAL SHUTDOWN. A timed mode shows the minutes left. On the right: the controller's clock, temperature and humidity (when it has an SHT31-D or one is posted to it). |
 | **Channel bars** | Up to three enabled channels, in the web UI's colours, with a white marker at the level the light is heading for. In **Manual**, drag a bar's white knob to set that channel; a press elsewhere on the bar does nothing. If a controller has more channels, the third row says how many more there are in the web UI. |
 | **Master** | Drag the knob to scale every channel. The new value is sent when you let go. |
 | **Auto** | back to the schedule |

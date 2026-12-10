@@ -139,7 +139,7 @@ static void readConfig(IPAddress ip) {
 static bool parseStatus(const String& body, CtrlStatus& st) {
   JsonDocument filter;
   filter["name"] = true; filter["master"] = true;
-  filter["time"]["now"] = true; filter["sensors"]["temp"] = true; filter["wifi"]["hostname"] = true;
+  filter["time"]["now"] = true; filter["sensors"]["temp"] = true; filter["sensors"]["hum"] = true; filter["wifi"]["hostname"] = true;
   JsonObject e = filter["engine"].to<JsonObject>();
   e["mode"] = true; e["manualSource"] = true; e["modeTimeoutS"] = true; e["profile"] = true;
   e["shutdown"] = true; e["thermal"] = true;
@@ -161,6 +161,8 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
   strlcpy(st.clock, d["time"]["now"] | "", sizeof(st.clock));
   st.hasTemp = d["sensors"]["temp"].is<float>();
   st.temp = d["sensors"]["temp"] | 0.0f;
+  st.hasHum = d["sensors"]["hum"].is<float>();
+  st.hum = d["sensors"]["hum"] | 0.0f;
   st.master = d["master"] | 100.0f;
   st.timeoutS = eng["modeTimeoutS"] | 0;
   st.shutdown = eng["shutdown"] | false;

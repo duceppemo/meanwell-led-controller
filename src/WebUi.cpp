@@ -91,6 +91,7 @@ static void statusJson(JsonObject o) {
   if (!isnan(tc)) s["temp"] = tc; else s["temp"] = nullptr;
   if (!isnan(h)) s["hum"] = h; else s["hum"] = nullptr;
   s["local"] = sensorLocalPresent();
+  if (const char* src = sensorSource()) s["source"] = src; else s["source"] = nullptr;
   engineStatusJson(o["engine"].to<JsonObject>());
   o["master"] = cfg.master;
   o["knob"] = knobPresent();

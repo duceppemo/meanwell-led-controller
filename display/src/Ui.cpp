@@ -228,20 +228,21 @@ void dashDynamic() {
   snprintf(key, sizeof(key), "%04X%s", pc, pill);
   if (strcmp(s_cache[1], key)) {
     strlcpy(s_cache[1], key, sizeof(s_cache[1]));
-    char fitted[48]; fit(pill, fitted, sizeof(fitted), F_SMALL, 176);
-    gfx->fillRect(6, 35, 196, 26, BG);
-    gfx->drawRoundRect(8, 36, 192, 24, 12, pc);
+    char fitted[48]; fit(pill, fitted, sizeof(fitted), F_SMALL, 160);
+    gfx->fillRect(6, 35, 180, 26, BG);
+    gfx->drawRoundRect(8, 36, 176, 24, 12, pc);
     gfx->setFont(F_SMALL); gfx->setTextColor(pc, BG); gfx->setTextDatum(Datum::middle_center);
-    gfx->drawString(fitted, 104, 48);
+    gfx->drawString(fitted, 96, 48);
   }
 
-  // clock and temperature, or the offline warning
+  // clock, temperature and humidity, or the offline warning
   char info[40];
   const char* hhmm = strlen(st.clock) >= 16 ? st.clock + 11 : "--:--";
   if (!c->online) snprintf(info, sizeof(info), "not answering");
+  else if (st.hasTemp && st.hasHum) snprintf(info, sizeof(info), "%.5s  %.1fC  %.0f%%", hhmm, st.temp, st.hum);
   else if (st.hasTemp) snprintf(info, sizeof(info), "%.5s  %.1f C", hhmm, st.temp);
   else snprintf(info, sizeof(info), "%.5s", hhmm);
-  text(2, 204, 36, 110, 24, info, c->online ? MUTED : DANGER, BG, Datum::middle_right);
+  text(2, 188, 36, 126, 24, info, c->online ? MUTED : DANGER, BG, Datum::middle_right);
 
   bool manual = isManual(c);
   for (int r = 0; r < s_nRows; r++) {

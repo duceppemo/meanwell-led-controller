@@ -20,10 +20,10 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | Q1 | 1 | NPN transistor BC547B, TO-92 | onsemi BC547BTA | BC547BTACT-ND | [search](https://www.amazon.ca/s?k=BC547+transistor+TO-92) | flat face toward the **top** edge (E-B-C from left to right) |
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
-| R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | 1-Wire pull-up; only with the temperature sensor |
+| R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | extra SDA pull-up for the SHT31-D (the 1-Wire pull-up with a DS18B20) |
 | J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back of the right edge, for the RJ12 jack's DIM+ / DIM− wires |
 | (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
-| J3 | 1 | Male header, cut 3 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | DS18B20 |
+| J3 | 1 | Male header, cut 4 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | sensor: wires to the TRRS jack (GND · SDA · VIN · SCL) |
 | J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
 | PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [AUSTOR 36-piece kit, 5 sizes](https://www.amazon.ca/dp/B074X2GDH2) | the kit's 4 × 6 cm board; fits the enclosure's M2 bosses |
 | PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=Raspberry+Pi+USB-C+power+supply) | plugs into the XIAO's USB-C through the enclosure's back wall (the only power input); not normally stocked at Digi-Key |
@@ -58,42 +58,33 @@ The enclosure's front wall has a 7 mm hole for the encoder's threaded bushing.
 | or 1 | Encoder module with switch, 3.3–5 V | DFRobot SEN0235 | SEN0235-ND | | 15 pulses per turn; check its pin order against J4 |
 | 1 | Knob for a 6 mm D-shaft | (generic) | | [search](https://www.amazon.ca/s?k=6mm+D+shaft+knob) | |
 
-## Temperature sensor (optional)
+## Temperature and humidity sensor
+
+The SHT31-D hangs at canopy height from a 3.5 mm (1/8") jack on the enclosure, on about
+1 m of cable, so its height can follow the plants. Use a **4-pole (TRRS)** jack and plug,
+not a 3-pole stereo one: the SHT31-D needs all four contacts (GND, 3.3 V, SDA, SCL).
+Wiring is in [HARDWARE.md](HARDWARE.md#sht31-d-temperature-and-humidity-i2c).
+
+| Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
+|---|---|---|---|---|---|
+| 1 | SHT31-D temperature and humidity breakout, I2C, with pull-ups | [Adafruit 2857](https://www.adafruit.com/product/2857) | [2857](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/2857/5804106) | [search](https://www.amazon.ca/s?k=Adafruit+SHT31-D) | in a small printed housing; leave the sensor open to the air (vents or a mesh window), away from the lamp's direct light |
+| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | needs a hole in the enclosure; check the hole size on the part you buy (Amazon's PJ-392 style jacks take about 6 mm, the Tensility one more); wired to J3 |
+| 1 | 3.5 mm 4-pole (TRRS) male-to-male cable, 1 m, cut in two | (generic) | | [search](https://www.amazon.ca/s?k=3.5mm+TRRS+4+pole+male+to+male+cable+1m) | one half gives the plug and the cable in one; solder the sensor to the cut end. Check the listing says 4-pole: many aux cables are 3-pole |
+
+No good 1-Wire humidity sensor is still made (the old ones paired a DS2438 with an analog
+Honeywell HIH sensor and are discontinued), hence I2C. Plug or unplug the sensor with the
+USB power off: a 3.5 mm plug briefly touches the wrong contacts while it slides in, which
+can reset the controller.
+
+### DS18B20 instead (temperature only)
 
 | Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|---|
 | 1 | Waterproof DS18B20 probe, stainless tube, 91 cm PVC cable | Adafruit 381 | 1528-1592-ND | [search](https://www.amazon.ca/s?k=DS18B20+waterproof+probe) | keep the cable under 100 °C; comes with a 4.7 kΩ resistor |
 | or 1 | DS18B20 sensor, TO-92 | Analog Devices / Maxim DS18B20+ | DS18B20+-ND | | bare part, to mount on the heat sink yourself |
 
-R3 on the board is the pull-up for either.
-
-### Canopy sensor on a plug
-
-To hang the sensor at canopy height in a grow tent, it plugs into a 3.5 mm (1/8") jack on
-the enclosure and hangs from about 1 m of cable, so its height can follow the plants. Use
-a **4-pole (TRRS)** jack and plug, not a 3-pole stereo one: the DS18B20 needs only three
-of the contacts, but the SHT31-D below needs all four.
-
-| Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
-|---|---|---|---|---|---|
-| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | needs a hole in the enclosure; check the hole size on the part you buy (Amazon's PJ-392 style jacks take about 6 mm, the Tensility one more) |
-| 1 | 3.5 mm 4-pole (TRRS) male-to-male cable, 1 m, cut in two | (generic) | | [search](https://www.amazon.ca/s?k=3.5mm+TRRS+4+pole+male+to+male+cable+1m) | one half gives the plug and the cable in one; solder the sensor to the cut end. Check the listing says 4-pole: many aux cables are 3-pole |
-
-Contacts: sleeve GND, ring next to it 3.3 V, the other ring SCL (SHT31-D only), tip
-DQ / SDA. Plug or unplug the sensor with the USB power off: a 3.5 mm plug briefly
-touches the wrong contacts while it slides in, which can reset the controller.
-
-### Temperature and humidity (planned)
-
-No good 1-Wire humidity sensor is still made: the old ones paired a DS2438 with an
-analog Honeywell HIH sensor and are discontinued. The Sensirion SHT31-D, on I2C, measures
-both (±2 % RH, ±0.3 °C). Its I2C bus works over the 1 m cable at the usual 100 kHz.
-**The firmware does not read it yet:** today humidity only comes from an external
-system posting it to the API.
-
-| Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
-|---|---|---|---|---|---|
-| 1 | SHT31-D temperature and humidity breakout, I2C, with pull-ups | [Adafruit 2857](https://www.adafruit.com/product/2857) | [2857](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/2857/5804106) | [search](https://www.amazon.ca/s?k=Adafruit+SHT31-D) | hung on the TRRS cable in a small printed housing; leave the sensor open to the air (vents or a mesh window), away from the lamp's direct light |
+On the XIAO it goes on J3 (GND, SDA = DQ, VIN = VDD) with R3 as its pull-up, after setting
+the I2C pins to -1 and the 1-Wire pin to 21 in Settings → Sensors.
 
 ## Enclosure hardware
 

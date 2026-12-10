@@ -65,7 +65,8 @@ the same REST API as the web UI, so the controllers need no change. See
 - Lunar cycle from the real moon phase, random passing clouds, on-demand lightning
   storms, each opt-in per channel
 - Acclimation ramp for new plants or corals (start % → 100 % over N days)
-- Thermal protection from a DS18B20 or an externally posted temperature: proportional
+- Temperature and humidity from an SHT31-D (or temperature from a DS18B20), or posted
+  from outside. Thermal protection from that temperature: proportional
   dimming between two thresholds, latched shutdown, automatic recovery
 - Optional relay / SSR output for a true off with older HLG-B drivers and to cut standby power
 - Clock persisted to NVS every 5 min so a power cut without NTP resumes the schedule at

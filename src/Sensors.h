@@ -1,11 +1,13 @@
 #pragma once
 #include <Arduino.h>
 
-// DS18B20 on 1-Wire (heatsink / canopy temperature) plus values that can be
-// posted by an external system (Home Assistant, a separate climate sensor...).
+// Local sensors: a Sensirion SHT31-D on I2C (temperature and humidity, e.g. hung at canopy
+// height) and/or a DS18B20 on 1-Wire (temperature, e.g. on the heat sink), plus values an
+// external system can post (Home Assistant, a separate climate sensor...).
 void  sensorsBegin();
 void  sensorsLoop();
-float sensorTemperature();   // NAN when unavailable (local first, then external if fresh)
-float sensorHumidity();      // NAN unless posted externally
+float sensorTemperature();   // NAN when unavailable: SHT31-D, then DS18B20, then external if fresh
+float sensorHumidity();      // NAN when unavailable: SHT31-D, then external if fresh
 bool  sensorLocalPresent();
+const char* sensorSource();  // "sht31" | "ds18b20" | "external" | nullptr: where the temperature comes from
 void  sensorsSetExternal(float tempC, float humidity);

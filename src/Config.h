@@ -42,12 +42,13 @@ struct Config {
   bool  lightningEnabled;
   // acclimation (new plants / corals): start at acclStart %, reach 100 % after acclDays
   bool  acclEnabled; float acclStart; uint16_t acclDays; uint32_t acclStartEpoch;
-  // thermal protection (needs DS18B20 or an externally posted temperature)
+  // thermal protection (needs a local sensor or an externally posted temperature)
   float tempDimStart;   // begin dimming above this (C)
   float tempDimFull;    // reach tempDimFloor at this temperature
   float tempDimFloor;   // % of normal level at tempDimFull
   float tempShutdown;   // latch outputs off above this, until T < tempDimStart
-  int8_t oneWirePin;
+  int8_t oneWirePin;            // DS18B20 (-1 = none)
+  int8_t i2cSda, i2cScl;         // SHT31-D temperature / humidity sensor (-1 = none)
   // optional mains / DC relay: older HLG-xxxH-B drivers only dim to ~10 %, so a relay
   // gives a true "off" (and kills standby power on any driver). -1 = not used.
   int8_t   relayPin;

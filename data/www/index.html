@@ -214,7 +214,10 @@
       </div>
       <div class="card">
         <h2>Sensors</h2>
-        <label>DS18B20 1-Wire GPIO (-1 = none, applied at next reboot) <input type="number" min="-1" max="48" data-k="sensors.oneWirePin"></label>
+        <label>SHT31-D I2C SDA GPIO (-1 = none) <input type="number" min="-1" max="48" data-k="sensors.i2cSda"></label>
+        <label>SHT31-D I2C SCL GPIO (-1 = none) <input type="number" min="-1" max="48" data-k="sensors.i2cScl"></label>
+        <label>DS18B20 1-Wire GPIO (-1 = none) <input type="number" min="-1" max="48" data-k="sensors.oneWirePin"></label>
+        <p class="muted small">Pins are applied at the next reboot. The SHT31-D (temperature and humidity) is used first, then the DS18B20, then a value posted to the API. On the XIAO: SDA D6 (21), SCL D7 (20).</p>
       </div>
     </div>
     <div class="card">
