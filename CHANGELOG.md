@@ -5,6 +5,12 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+## Controller 0.3.4 · panel 0.3.7 (2026-12-11)
+
+### Controller firmware 0.3.4
+
+- Version number only, to match the release; no change from 0.3.3.
+
 ### Touch panel 0.3.7
 
 - Works on both versions of the ESP32-2432S028: the screen chip (ST7789 or ILI9341) is

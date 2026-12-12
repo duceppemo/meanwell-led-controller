@@ -18,13 +18,13 @@ browser flasher, [ESP Tool](https://espressif.github.io/esptool-js/) (Chrome or 
 connect, add the file at offset 0x0, then *Program*. With Python's `esptool`:
 
 ```sh
-esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.3-xiao-c3-factory.bin
-esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.3-xiao-c3-webui-littlefs.bin
-esptool --chip esp32 write-flash 0x0 led-panel-0.3.6-cyd-factory.bin
+esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.4-xiao-c3-factory.bin
+esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.4-xiao-c3-webui-littlefs.bin
+esptool --chip esp32 write-flash 0x0 led-panel-0.3.7-cyd-factory.bin
 ```
 
 A XIAO that does not show up on USB goes into download mode by holding **BOOT** while you
-plug it in. The touch panel needs BOOT held while you tap RST (see
+plug it in. Some touch panels need BOOT held while you tap RST (see
 [DISPLAY.md](DISPLAY.md)). Then set the controller up as in [WEB_UI.md](WEB_UI.md).
 
 The binaries for other boards (classic ESP32, C3 DevKit, S3) are not published: build them
