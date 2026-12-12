@@ -143,5 +143,5 @@ Its 330 Ω and 1 kΩ (or 470 Ω) resistors come from the same Stackpole CF14 ser
 
 | Qty | Part | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|
-| 1 | ESP32-2432S028 "cheap yellow display", 2.8" | not stocked | [search](https://www.amazon.ca/s?k=ESP32-2432S028) | The project was built on the revision with one micro-USB and one USB-C port. See [DISPLAY.md](DISPLAY.md). |
+| 1 | ESP32-2432S028 "cheap yellow display", 2.8" | not stocked | [search](https://www.amazon.ca/s?k=ESP32-2432S028) | Either screen version works (ST7789 or ILI9341), with panel firmware 0.3.7 or later. See [DISPLAY.md](DISPLAY.md). |
 | 1 | 5.1 V USB-C supply | Raspberry Pi SC0218, 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=5V+USB-C+power+supply) | or any USB supply; the panel draws well under 1 A |

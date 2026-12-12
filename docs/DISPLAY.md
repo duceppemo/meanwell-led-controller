@@ -10,23 +10,24 @@ The panel firmware lives in [`display/`](../display/), with its own technical RE
 ## Hardware
 
 An **ESP32-2432S028** "cheap yellow display": ESP32 (4 MB flash), 2.8" 320 × 240 screen,
-resistive touch, powered from USB. The project was built on the revision with one
-micro-USB and one USB-C port, which has an ST7789 screen (no colour inversion) and a
-CH340C USB chip. Other revisions may need the colour settings in `display/src/Board.h`
-changed. Digi-Key does not sell this board; see [BOM.md](BOM.md#touch-panel-optional).
+resistive touch, powered from USB. The board is sold with one of two screen controller
+chips, **ST7789** or **ILI9341**, and sellers rarely say which. The same firmware runs on
+both: it reads the screen's ID at start-up and picks the driver (panel firmware 0.3.7 or
+later; older ones only know the ST7789 and leave an ILI9341 screen white). Digi-Key does not sell this board; see [BOM.md](BOM.md#touch-panel-optional).
 
 ## Install
 
 1. Plug the panel into the computer and start the first upload from the `display/`
-   folder. This board does not switch to its flashing mode by itself, so the upload
-   waits until you put it there:
+   folder. Some of these boards do not switch to their flashing mode by themselves, so
+   the upload waits until you put the board there:
 
    ```powershell
    $env:PLATFORMIO_UPLOAD_FLAGS = "--connect-attempts=0"
    pio run -e cyd -t upload --upload-port COM3
    ```
 
-   While it waits: hold **BOOT**, tap **RST**, keep holding BOOT about 5 s.
+   While it waits: hold **BOOT**, tap **RST**, keep holding BOOT about 5 s. (Some boards
+   do switch by themselves; then the upload just starts.)
 2. **Touch calibration** runs on the first start: tap each red cross as it appears
    (four in all, one at a time). Use a fingernail or a stylus for accuracy.
 
@@ -121,6 +122,8 @@ the panel ever reacts without being touched, choose a firmer level.
 |---|---|
 | "Looking for controllers" stays | The controllers must be on the same network as the panel. Check they answer in a browser, then *Search again*. |
 | "Not answering" or "not answering" in red | The controller is off or changed network. It comes back by itself; *Forget offline* removes it for good. |
+| The screen stays white | The panel firmware is older than 0.3.7 and the screen is an ILI9341: update it. If it is 0.3.7 or later, type `lcd` on the USB serial console (115200 baud) to see which chip was found, and `lcd st7789` or `lcd ili9341` to choose it yourself (`lcd auto` goes back). |
+| Light and dark are swapped | Type `lcd invert` on the serial console. |
 | Taps land in the wrong place | Settings → *Calibrate touch*. |
 | Touch needs too hard a press, or reacts by itself | Settings → *Touch: …* button. |
 | "Connecting" never ends | Wrong network or password: tap *Wi-Fi setup* twice and enter them again. |

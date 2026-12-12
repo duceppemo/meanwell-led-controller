@@ -45,17 +45,17 @@ panel can drive every controller on the network.
 Schedules, effects, controller settings, backups and controller updates stay in the
 controllers' web UI.
 
-## Hardware notes (2-USB revision)
+## Hardware notes
 
 | Item | Result |
 |---|---|
-| Display controller | ST7789 (ID register 04 reads 85 85 52), RGB, inversion **off** |
+| Display controller | ST7789 or ILI9341, on the same pins. `CydDisplay::begin()` (`src/Board.h`) reads register 04: the first byte is 85 on the ST7789 and 00 on the ILI9341. Colour inversion is **off** on both boards tested. `lcd` on the serial console shows the result; `lcd st7789`, `lcd ili9341`, `lcd invert` and `lcd auto` override it (saved in NVS). |
 | Touch | XPT2046 on its own SPI bus; in landscape the raw axes are swapped. The guided calibration (4 crosses, one at a time) finds this and stores it in NVS. |
-| USB | CH340C; it does **not** enter the bootloader by itself (see below) |
+| USB | CH340C. The ST7789 board tested does **not** enter the bootloader by itself (see below); the ILI9341 one does. |
 
 ## Build and flash
 
-The first flash is over USB. This board does not switch to its bootloader by itself, so
+The first flash is over USB. Some boards do not switch to the bootloader by themselves, so
 start the upload with endless connection attempts, then hold **BOOT**, tap **RST**, and
 keep holding BOOT about 5 s:
 
@@ -85,7 +85,7 @@ The partition table is `min_spiffs.csv` (two 1.9 MB app slots), the same as the
 controllers.
 
 **Screenshots.** The images in `docs/DISPLAY.md` come from the `cyd-shot-ota` build
-(`src/Shot.cpp`). It reads the screen back from the ST7789 and serves it at
+(`src/Shot.cpp`). It reads the screen back from its controller chip and serves it at
 `http://<panel IP>:8080/screen.bmp`, and `/tap?x=&y=` presses the screen at a point
 (320 × 240 coordinates). It shows `HomeWiFi` and `192.168.1.50` instead of the real
 network name and IP. That server has no password, so flash `cyd-ota` back afterwards.
@@ -94,11 +94,11 @@ network name and IP. That server has no password, so flash `cyd-ota` back afterw
 
 | File | Role |
 |---|---|
-| `src/Board.h` | pins, display / touch configuration, colour helper |
+| `src/Board.h` | pins, screen detection and configuration, colour helper |
 | `src/Touch.*` | guided calibration, raw to screen mapping; a touch counts after 60 ms and its position is the median of settled readings, leaving out the skewed press and lift edges |
 | `src/Net.*` | Wi-Fi, setup portal, mDNS discovery, API polling and commands on their own task, OTA |
 | `src/Ui.*` | screens, redraw-on-change, touch actions, backlight |
-| `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`) |
+| `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`, `lcd`, `otapass`) |
 | `src/Shot.cpp` | screenshot server, only in the `cyd-shot-ota` build |
 
 API use: `GET /api/status` every 1.5 s for the shown controller, and one of the others

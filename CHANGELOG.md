@@ -5,6 +5,14 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+### Touch panel 0.3.7
+
+- Works on both versions of the ESP32-2432S028: the screen chip (ST7789 or ILI9341) is
+  detected at start-up. Earlier versions only knew the ST7789, so boards with an ILI9341
+  stayed white.
+- Serial console: `lcd` shows the chip found; `lcd st7789`, `lcd ili9341`, `lcd invert`
+  and `lcd auto` override it.
+
 ## Controller 0.3.3 · panel 0.3.6 (2026-12-10)
 
 Controllers 0.3.2 and 0.3.3 were released together.
