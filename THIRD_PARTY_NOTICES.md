@@ -20,3 +20,12 @@ its own licence. PlatformIO downloads them when you build; the versions are pinn
 The LGPL libraries are linked statically. Their source, and this project's full source
 needed to rebuild and relink the firmware with a modified version of them, are public:
 see [docs/BUILD.md](docs/BUILD.md).
+
+## 3D models
+
+`hardware/sensor-housing/adafruit_2857_sht31d.step`, the 3D model of the SHT31-D breakout, is
+copied unchanged from [Adafruit_CAD_Parts](https://github.com/adafruit/Adafruit_CAD_Parts).
+`hardware/sensor-housing/sht31_housing_assembly.step` contains a placed and partly recoloured
+copy of it. It is under the MIT licence, Copyright (c) 2016 Adafruit Industries; the full
+text is in
+[hardware/sensor-housing/LICENSE-Adafruit_CAD_Parts.txt](hardware/sensor-housing/LICENSE-Adafruit_CAD_Parts.txt).

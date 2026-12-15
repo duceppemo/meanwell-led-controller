@@ -97,6 +97,10 @@ For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
 | 4 | M2 × 4 mm button-head socket screw | not stocked | [M2 kit](https://www.amazon.ca/dp/B0B291LTSN/) (below) | hold the board on the base's bosses (1.8 mm pilot holes: they cut their own thread) |
 | 4 | Neodymium disc magnet, 6 mm × 3 mm | | [search](https://www.amazon.ca/s?k=6mm+x+3mm+neodymium+disc+magnets) | in the four 6.2 mm recesses under the base, to stick the enclosure to a metal surface; a drop of glue holds them |
 
+The [SHT31-D sensor housing](../hardware/sensor-housing/) (29.8 × 30.1 × 11 mm) needs
+4 × M2 × 8 mm button-head screws, from the same M2 kit, which hold both the board and the
+cover, plus one 2.5 mm zip tie for the cable.
+
 **Screws:** buy two button-head assortments, which cover many enclosures and give spare
 lengths if a boss or insert comes out deeper than planned:
 

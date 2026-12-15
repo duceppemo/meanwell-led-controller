@@ -230,7 +230,8 @@ so its height can follow the plants:
 - The firmware reads it every 10 s at 100 kHz, which is fine over 1 m. It finds a sensor
   plugged in later by itself, and drops the reading after three failed reads in a row.
 - In its housing, leave the sensor open to the air (vents or a mesh window) and out of the
-  lamp's direct light, which would read high.
+  lamp's direct light, which would read high. The printable
+  [sensor housing](../hardware/sensor-housing/) does both when it hangs plumb.
 - At canopy height, thermal protection follows the air temperature, not the heat sink's:
   lower the thresholds in Settings → Protection to suit your plants (the defaults of
   45 / 55 / 65 °C are meant for a heat sink).
