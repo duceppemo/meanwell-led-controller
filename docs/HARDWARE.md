@@ -147,12 +147,12 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back of the right edge, shaded zones where the RJ12 keystone jack and the encoder reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, straight knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back, set in from the right edge, shaded zones where the RJ12 keystone jack and the TRRS probe jack reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
 2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
 It carries the open-collector stage from option A, the sensor header for the SHT31-D and a knob header,
-and fits the printed enclosure, which holds it with four M2 × 4 mm screws. Keep the dashed
+and fits printed enclosure v10, which holds it with four M2 × 4 mm screws. Keep the dashed
 circles round the mounting holes free of parts and wires.
 
 The drawing shows the board with the XIAO's USB-C edge up, the way it sits in the
@@ -162,18 +162,21 @@ column letters are the printed ones, so the XIAO goes in columns **L and R**, wh
 its USB-C up with the opening in the enclosure's back wall.
 
 - **Power:** a 5 V USB supply (the BOM lists the Raspberry Pi one) plugs into the XIAO's
-  USB-C through the back wall. There is no screw terminal for power: the board is 4.6 mm
-  above the enclosure floor, and a terminal would hit the encoder behind the front wall.
+  USB-C through the back wall. The USB-C is the only power input: there is no screw
+  terminal for power.
 - **Driver:** the dimming pair leaves through an RJ12 (6P6C) keystone jack in the right
   wall, on its pins 2 and 5 (one pair): **pin 2 is DIM+** and **pin 5 is DIM−**. Those two
-  wires go to the screw terminal J2 (DIM+ toward the back, DIM−). J2 sits at the back of
-  the right edge, clear of the keystone's body. At the driver end, wire the same pins.
+  wires go to the screw terminal J2 (DIM− in the entry nearer the back wall, DIM+ in the
+  one in front of it). J2 sits at the back,
+  three columns in from the right edge, so the wire ends go in without hitting the
+  enclosure wall, clear of the keystone's body. At the driver end, wire the same pins.
   Telephone cables are often reversed end to end (pin 1 to pin 6, so 2 to 5), which swaps
   DIM+ and DIM−: before connecting the driver, check with a meter which pin at the far end
   is DIM+ (the collector of Q1) and which is DIM− (GND).
 - **Keep-out zones:** the RJ12 keystone's body sits only about 2 mm above the board over
-  the right-front corner (shaded in the drawing), and the encoder's body reaches the front
-  edge in the middle. Keep both areas free of anything taller than the wires.
+  the right-front corner, and the sensor probe's TRRS jack (left wall) reaches over the
+  left-front corner. Both are shaded in the drawing: keep them free of anything taller than
+  the wires. The knob's breakout board sits behind the front wall, in front of the board.
 
 The enclosure itself is in [hardware/enclosure](../hardware/enclosure/).
 
@@ -201,6 +204,10 @@ are in [BOM.md](BOM.md).
 
 The layout comes from `docs/images/gen_perfboard.py`, which also checks the wiring against
 the netlist before drawing. Edit the layout there and rerun it rather than editing the SVG.
+
+A [printed circuit board](../hardware/pcb/) (KiCad project and Gerbers) carries the same
+circuit, with every part in the same hole. It fits the same enclosure and needs no wiring
+on the board.
 
 ## Temperature and humidity sensor
 

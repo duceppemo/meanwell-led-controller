@@ -37,19 +37,19 @@ TRACES = {
     'KA':   [[(2, 3), (0, 3)]],
     'KB':   [[(2, 4), (0, 4)]],
     'KSW':  [[(2, 5), (0, 5)]],
-    'GND':  [[(0, 7), (0, 13), (19, 13), (19, 4)],           # J4, bus along the bottom, up to J2 DIM-
+    'GND':  [[(0, 7), (0, 13), (19, 13), (19, 0), (16, 0)],  # J4, bus along the bottom, up the right edge to J2 DIM-
              [(8, 2), (9, 2), (9, 13)],                       # XIAO GND to the bus
-             [(3, 12), (3, 13)],                              # J3 GND
+             [(5, 12), (5, 13)],                              # J3 GND
              [(15, 6), (15, 10), (19, 10)]],                  # Q1 emitter to DIM-
-    '3V3':  [[(8, 3), (7, 3), (7, 11), (5, 11), (5, 12)],     # under the XIAO, down to J3 VDD
-             [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)],      # J4 + via W1
-             [(6, 10), (7, 10)]],                             # R3
-    'SDA':  [[(2, 7), (2, 11), (4, 11), (4, 12)]],
-    'SCL':  [[(8, 7), (8, 12), (6, 12)]],                     # D7 down to J3 SCL
+    '3V3':  [[(8, 3), (7, 3), (7, 12)],                      # under the XIAO, past R2 and R3 to J3 VIN
+             [(0, 6), (1, 6), (1, 9)], [(6, 9), (7, 9)]],     # J4 + via W1
+    'SDA':  [[(2, 7), (2, 11), (6, 11), (6, 12)],             # D6 round to J3 SDA
+             [(3, 10), (3, 11)]],                             # R3
+    'SCL':  [[(8, 7), (8, 12)]],                              # D7 straight down to J3 SCL
     'PWM':  [[(2, 2), (3, 2), (3, 0), (11, 0), (11, 4)]],     # over the top of the XIAO to R1
     'BASE': [[(15, 4), (15, 5), (16, 5), (16, 6)],            # R1 to Q1 base
              [(11, 9), (11, 5), (15, 5)]],                    # R2 to the same node
-    'DIM+': [[(17, 6), (18, 6), (18, 2), (19, 2)]],           # Q1 collector up to J2 DIM+
+    'DIM+': [[(17, 6), (17, 2), (16, 2)]],                    # Q1 collector up to J2 DIM+
 }
 
 # component pins: name -> list of (hole, net or None for not connected, pin label)
@@ -65,14 +65,17 @@ PARTS = {
     # insulated wire on the component side, over the SDA wire underneath
     'W1': [((1, 9), '3V3', ''), ((6, 9), '3V3', '')],
     # sensor header, wired to the 3.5 mm TRRS jack: SHT31-D (or a DS18B20 on GND / DQ / VDD)
-    'J3': [((3, 12), 'GND', 'GND'), ((4, 12), 'SDA', 'SDA'), ((5, 12), '3V3', 'VIN'), ((6, 12), 'SCL', 'SCL')],
-    'R3': [((2, 10), 'SDA', ''), ((6, 10), '3V3', '')],
-    'R2': [((7, 9), '3V3', ''), ((11, 9), 'BASE', '')],      # bridges the GND and 5V wires
+    # two columns in from the left corner, which the probe's TRRS jack (left wall) reaches over
+    'J3': [((5, 12), 'GND', 'GND'), ((6, 12), 'SDA', 'SDA'), ((7, 12), '3V3', 'VIN'), ((8, 12), 'SCL', 'SCL')],
+    'R3': [((3, 10), 'SDA', ''), ((7, 10), '3V3', '')],
+    'R2': [((7, 9), '3V3', ''), ((11, 9), 'BASE', '')],      # bridges the SCL and GND wires
     'R1': [((11, 4), 'PWM', ''), ((15, 4), 'BASE', '')],
     # TO-92 with its flat face toward the top edge: E B C left to right for a BC547
     'Q1': [((15, 6), 'GND', 'E'), ((16, 6), 'BASE', 'B'), ((17, 6), 'DIM+', 'C')],
-    # screw terminal at the back of the right edge, clear of the RJ12 keystone jack's body
-    'J2': [((19, 2), 'DIM+', 'DIM+'), ((19, 4), 'GND', 'DIM−')],
+    # screw terminal at the back, three columns in from the right edge so the wire ends go in
+    # without hitting the enclosure wall; clear of the RJ12 keystone jack's body. DIM- is on top
+    # because the one-sided wiring can only bring GND in along the top row.
+    'J2': [((16, 0), 'GND', 'DIM−'), ((16, 2), 'DIM+', 'DIM+')],
 }
 
 
@@ -131,7 +134,7 @@ P = 18                                   # px per 2.54 mm
 MM = P / PITCH                           # px per mm
 BW, BH = BOARD_W * MM, BOARD_H * MM      # board size in px
 BX_TOP, BX_BOT, BY = 40, 40 + BW + 40, 104   # top-left corner of each board drawing
-TOP = (BX_TOP + MARGIN_X * MM, BY + MARGIN_Y * MM)   # hole A1, component side
+TOP = (BX_TOP + MARGIN_X * MM, BY + MARGIN_Y * MM)   # hole T1, component side
 BOT = (BX_BOT + MARGIN_X * MM, BY + MARGIN_Y * MM)   # left-most hole column, solder side
 out = []
 w = out.append
@@ -250,34 +253,47 @@ def terminal(part, label):
             w(f'<text class="tiny" x="{x}" y="{ya + 0.72 * P}" text-anchor="middle" fill="#ffffff">{escape(l)}</text>')
         w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y0 - 4}" text-anchor="middle">{escape(label)}</text>')
     else:          # along the right edge
-        x0, x1, y0, y1 = xa - 1.1 * P, xa + 1.75 * P, ya - 0.95 * P, yb + 0.95 * P
+        # MKDS 1,5 outline: 5.2 mm behind the pins, 4.6 mm in front (wire entries)
+        x0, x1, y0, y1 = xa - 2.05 * P, xa + 1.81 * P, ya - 0.95 * P, yb + 0.95 * P
         w(f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="3" fill="#3fa266" stroke="#1a7f37" stroke-width="1.2"/>')
         for y, l in ((ya, la), (yb, lb)):
             w(f'<circle cx="{xa + 0.25 * P}" cy="{y}" r="6.5" fill="#d0d7de" stroke="#57606a"/>'
               f'<path d="M{xa + 0.25 * P - 4},{y - 4} L{xa + 0.25 * P + 4},{y + 4}" stroke="#57606a" stroke-width="1.5"/>')
             w(f'<rect x="{x1 - 8}" y="{y - 5.5}" width="6" height="11" rx="1" fill="#1a5c37"/>')
             w(f'<text class="tiny" x="{xa - 0.7 * P}" y="{y + 3}" text-anchor="middle" fill="#ffffff">{escape(l[:4])}</text>')
-        w(f'<text class="lbl" x="{x1 - 4}" y="{y0 - 5}" text-anchor="end">{escape(label)}</text>')
+        for i, line in enumerate(label.split('\n')):     # to the left of the body
+            w(f'<text class="lbl" x="{x0 - 4}" y="{(ya + yb) / 2 - 3 + 12 * i}" text-anchor="end">{escape(line)}</text>')
+        for c in range(COLS):                             # column letters the body covers
+            x, y = xy('top', c, 0)
+            if x0 < x < x1:
+                w(f'<text class="g" x="{x}" y="{y - 0.72 * P:.1f}" text-anchor="middle" fill="#ffffff">{letter(c)}</text>')
 
 
 # Areas the enclosure parts reach down into (from the STEP: board top at z 4.6 mm).
 # RJ12 jack: right-wall opening y -19..-4 mm, from z 6.5 mm, so only ~2 mm of headroom;
-# drawn for a jack up to ~26 mm deep. Encoder: front wall, centred, body behind the wall.
+# drawn for a jack up to ~26 mm deep. The knob's breakout (front wall) sits in front of the
+# board's front edge in enclosure v10, so it needs no zone.
+# Probe jack (Tensility 54-00082, TRRS): left wall, centre 7.5 mm from the board's front edge,
+# 17 mm of it inside the wall (to 11 mm in from the board edge) and 9 mm across, plus a margin.
+# Each zone: label, label anchor (column, row, text-anchor), rectangles in grid units.
+# The TRRS zone leaves out the front-left mounting hole, which its nut clears.
 KEEP_OUT = [
-    ('RJ12 keystone above: nothing tall', (12.4, 7.6, 19.6, 13.6)),
-    ('encoder', (7.1, 13.1, 11.9, 14.3)),
+    ('RJ12 keystone above: nothing tall', (16, 13.45, 'middle'), [(12.4, 7.6, 19.46, 13.6)]),
+    ('TRRS jack', (-0.1, 13.45, 'start'), [(-2.31, 9.26, 2.41, 12.52), (-0.46, 12.52, 2.41, 13.58)]),
 ]
 
 
 def keep_out(view):
-    for label, (c0, r0, c1, r1) in KEEP_OUT:
-        xa, ya = xy(view, c0, r0)
-        xb, yb = xy(view, c1, r1)
-        x0, x1 = min(xa, xb), max(xa, xb)
-        w(f'<rect x="{x0:.1f}" y="{ya:.1f}" width="{x1 - x0:.1f}" height="{yb - ya:.1f}" rx="3" '
-          f'fill="#8250df" fill-opacity="0.08" stroke="#8250df" stroke-width="1" stroke-dasharray="4 3"/>')
+    for label, (lc, lr, anchor), rects in KEEP_OUT:
+        for c0, r0, c1, r1 in rects:
+            xa, ya = xy(view, c0, r0)
+            xb, yb = xy(view, c1, r1)
+            x0, x1 = min(xa, xb), max(xa, xb)
+            w(f'<rect x="{x0:.1f}" y="{ya:.1f}" width="{x1 - x0:.1f}" height="{yb - ya:.1f}" rx="3" '
+              f'fill="#8250df" fill-opacity="0.08" stroke="#8250df" stroke-width="1" stroke-dasharray="4 3"/>')
         if view == 'top':
-            w(f'<text class="tiny" x="{(x0 + x1) / 2:.1f}" y="{yb - 3:.1f}" text-anchor="middle" fill="#6639ba">{escape(label)}</text>')
+            x, y = xy(view, lc, lr)
+            w(f'<text class="tiny halo" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" fill="#6639ba">{escape(label)}</text>')
 
 
 def component_side():
@@ -303,12 +319,9 @@ def component_side():
         dx, anchor = (7, 'start') if c == 2 else (-7, 'end')
         fill = '#ffffff' if net else '#8c959f'
         w(f'<text class="tiny" x="{x + dx}" y="{y + 3}" text-anchor="{anchor}" fill="{fill}">{label}</text>')
-    # J4 knob header, right-angle, pointing off the left edge
+    # J4 knob header, straight: no room beside the board for a socket on a right-angle one
     x0, x1, y0, y1 = header('J4')
-    for h, _, _ in PARTS['J4']:
-        x, y = xy('top', *h)
-        w(f'<path d="M{x - 8},{y} L{x - 20},{y}" stroke="#d4a72c" stroke-width="3"/>')
-    w(f'<text class="lbl" x="{x0 - 14}" y="{y0 - 5}">J4 knob</text>')
+    w(f'<text class="lbl" x="{x0 - 2}" y="{y0 - 5}">J4</text>')
     # J3 sensor header
     x0, x1, y0, y1 = header('J3')
     w(f'<text class="lbl" x="{(x0 + x1) / 2}" y="{y1 + 10}" text-anchor="middle">J3 SHT31-D</text>')
@@ -319,7 +332,7 @@ def component_side():
       f'stroke-width="3.5" stroke-linecap="round"/>')
     for x in (xa, xb):
         w(f'<circle cx="{x}" cy="{y}" r="3" fill="#afb8c1" stroke="#57606a"/>')
-    w(f'<text class="lbl" x="{(xa + xb) / 2}" y="{y - 13}" text-anchor="middle">W1</text>')
+    w(f'<text class="lbl" x="{xa - 6}" y="{y - 5}" text-anchor="end">W1</text>')
     resistor('R1', '1 kΩ')
     resistor('R2', '10 kΩ')
     resistor('R3', '4.7 kΩ', label_below=True)
@@ -334,7 +347,7 @@ def component_side():
         w(f'<text class="tiny" x="{x}" y="{y - 8}" text-anchor="middle">{label}</text>')
     w(f'<text class="lbl" x="{xm}" y="{y + 30}" text-anchor="middle">Q1 BC547</text>')
     w(f'<text class="tiny" x="{xm}" y="{y + 12}" text-anchor="middle" fill="#afb8c1">flat ↑</text>')
-    terminal('J2', 'J2 RJ12 wires')
+    terminal('J2', 'J2\nRJ12 wires')
 
 
 def solder_side():
@@ -352,35 +365,39 @@ def solder_side():
 
     def tag(c, r, text, side, dy=3.5):
         x, y = xy('bot', c, r)
-        dx, anchor = {'r': (8, 'start'), 'l': (-8, 'end')}[side]
-        w(f'<text class="tiny" x="{x + dx}" y="{y + dy}" text-anchor="{anchor}">{escape(text)}</text>')
+        dx, anchor = {'r': (8, 'start'), 'l': (-8, 'end'), 'u': (0, 'middle')}[side]
+        w(f'<text class="tiny halo" x="{x + dx}" y="{y + dy}" text-anchor="{anchor}">{escape(text)}</text>')
     for (c, r), net, label in PARTS['U1']:
         if net:
             tag(c, r, label, 'r' if c == 2 else 'l', dy=-5)
     for (c, r), _, label in PARTS['J4']:
-        tag(c, r, label, 'l')
-    for name, (c, r) in (('J4', (0, 2)), ('J3', (4.5, 13.65)), ('J2', (17.3, 3))):
+        tag(c, r, label, 'r')                    # board edge side, clear of the XIAO tags
+    for (c, r), _, label in PARTS['J3']:
+        tag(c, r, label, 'u', dy=-7)
+    for (c, r), _, label in PARTS['J2']:
+        tag(c, r, label, 'r')
+    for name, (c, r) in (('J4', (0, 2)), ('J3', (6.5, 13.65)), ('J2', (16, 3.3))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
-    for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4, 9.55)),
-                         ('Q1', (16, 7.55)), ('W1', (3.5, 8.55))):
+    for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (5, 9.55)),
+                         ('Q1', (16, 7.55)), ('W1', (2.2, 9.55))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle" fill="#57606a">{name}</text>')
 
 
 W = int(BX_BOT + BW + 40)
 CARD_Y = int(BY + BH + 70)
-CARD_H = 378
+CARD_H = 404
 H = CARD_Y + CARD_H + 30
 CARD_W = (W - 80 - 20) / 2
 w(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
   f'font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 w('<title>Perfboard layout, one XIAO ESP32-C3 channel</title>')
 w('<desc>A XIAO ESP32-C3 controller for one Mean Well driver on a 60 by 40 mm perfboard with 20 by 14 holes '
-  '(A to T, 1 to 14) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
+  '(T to A as printed, rows 1 to 14 from the USB edge) and four M2 mounting holes 56 by 36 mm apart. Component side: XIAO on female headers at the '
   'top left with USB-C at the top edge, knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, '
-  'screw terminal J2 for the RJ12 jack wires at the back of the right edge, power through the XIAO USB-C, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
-  'with its flat face toward the top edge and one insulated wire W1. A shaded zone marks where the RJ12 jack sits above the board. Solder side: the '
+  'screw terminal J2 for the RJ12 jack wires at the back, set three columns in from the right edge, power through the XIAO USB-C, R1 1 kOhm, R2 10 kOhm, R3 4.7 kOhm, Q1 BC547 '
+  'with its flat face toward the top edge and one insulated wire W1. Shaded zones mark where the RJ12 keystone jack and the TRRS probe jack reach over the board. Solder side: the '
   'same board flipped left to right with every wire coloured by net.</desc>')
 w('''<defs><style>
   .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
@@ -388,13 +405,15 @@ w('''<defs><style>
   .h{font-weight:600;font-size:14px}
   .s{fill:#57606a;font-size:11px}
   .g{fill:#8c959f;font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
-  .lbl{fill:#1f2328;font-size:9.5px;font-weight:600}
-  .tiny{fill:#1f2328;font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
+  .lbl{font-size:9.5px;font-weight:600;paint-order:stroke;stroke:#e9d7a5;stroke-width:2.5px;stroke-linejoin:round}
+  .tiny{font-size:7.5px;font-family:ui-monospace, Consolas, monospace}
+  .halo{paint-order:stroke;stroke:#e9d7a5;stroke-width:2.5px;stroke-linejoin:round}
 </style></defs>''')
 w(f'<rect width="{W}" height="{H}" fill="#f6f8fa" rx="12"/>')
+w('<g fill="#1f2328">')   # default text colour; a fill attribute on an element overrides it
 w('<text class="t" x="40" y="30" font-weight="600" font-size="16">Perfboard prototype: one XIAO ESP32-C3, one driver</text>')
 w('<text class="s" x="40" y="48">60 × 40 mm, 20 × 14 holes, M2 holes 56 × 36 mm apart (dashed: keep clear). '
-  'Letters as printed; the board sits turned 180°, lettered edge to the back wall.</text>')
+  'Letters as printed, rows from the USB edge; the board sits turned 180°, lettered edge to the back wall.</text>')
 
 component_side()
 solder_side()
@@ -408,7 +427,7 @@ for net, name in NET_NAME:
     w(f'<text class="s" x="{x + 24}" y="{ly}">{escape(name)}</text>')
     x += 24 + 7 * len(name) + 18
 w(f'<text class="s" x="{lx}" y="{ly + 18}">Grey joints on the XIAO are unused pins: solder the header pin but run no wire to it. '
-  'Resistor and diode bodies and the XIAO bridge over the wires below them.</text>')
+  'Resistor bodies, W1 and the XIAO bridge over the wires below them.</text>')
 
 # parts card
 cy = CARD_Y
@@ -421,13 +440,16 @@ rows = [
     ('', 'the bottom edge; with a 2N7000, R1 becomes 100 Ω'),
     ('R1', '1 kΩ ¼ W, PWM to base'),
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
-    ('R3', '4.7 kΩ ¼ W, SDA pull-up (1-Wire with a DS18B20)'),
-    ('J2', '2-way screw terminal 5.08 mm: RJ12 pin 2 DIM+, pin 5 DIM−'),
+    ('R3', '4.7 kΩ ¼ W, SDA pull-up (1-Wire: DS18B20)'),
+    ('J2', '2-way screw terminal 5.08 mm, entries to the right:'),
+    ('', 'RJ12 pin 5 DIM− (top), pin 2 DIM+; its pins may need'),
+    ('', 'the two holes drilled out to 1.3 mm'),
     ('J3', '1×4 pin header to the TRRS jack (GND · SDA · VIN · SCL)'),
-    ('J4', '1×5 right-angle header, knob (CLK · DT · SW · + · GND)'),
+    ('J4', '1×5 straight header, knob (CLK · DT · SW · + · GND)'),
     ('W1', 'insulated wire on top, 3.3 V to J4 +'),
     ('', '60 × 40 mm perfboard, 20 × 14 holes; tinned wire'),
     ('', 'XIAO in columns L and R (USB lines up with the enclosure)'),
+    ('', 'probe jack in the left wall, over the front-left corner'),
     ('', '4 × M2 × 4 mm screws to the enclosure base'),
 ]
 y = cy + 46
@@ -447,10 +469,11 @@ steps = [
     ('2', 'Lay the wires on the solder side as drawn. That view is'),
     ('', 'mirrored, so J4 is on the right when the board is flipped.'),
     ('', 'Keep the dashed circles round the mounting holes clear.'),
-    ('3', 'Fit W1, R1–R3, Q1 and the headers.'),
+    ('3', 'Fit W1, R1–R3, Q1, J2 and the headers.'),
     ('4', 'Before plugging in the XIAO, check with a meter:'),
     ('', 'no short between 3.3 V and GND, and none between'),
-    ('', 'neighbouring wires. J2 DIM+ to DIM− should read open.'),
+    ('', 'neighbouring wires. J2 DIM+ to DIM− should read open,'),
+    ('', 'and so should 5V to D1 and D8, D9 to GND.'),
     ('5', 'Power: 5 V USB supply into the XIAO through the back wall.'),
     ('6', 'J2: RJ12 pin 2 to DIM+, pin 5 to DIM−. A reversed cable swaps'),
     ('', 'them at the far end: check with a meter. Never the LED output.'),
@@ -465,6 +488,7 @@ for n, text in steps:
     w(f'<text class="t" x="{bx + 34}" y="{y}" font-size="12">{escape(text)}</text>')
     y += 21
 
+w('</g>')
 w('</svg>')
 with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
     f.write('\n'.join(out) + '\n')

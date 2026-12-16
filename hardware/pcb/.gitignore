@@ -1,0 +1,8 @@
+# KiCad's per-user view settings, backups and caches
+*.kicad_prl
+*-backups/
+fp-info-cache
+_autosave-*
+# scratch output of gen_pcb.py (ERC/DRC reports, netlist); the Gerbers are kept zipped in fab/
+build/
+fab/gerbers/

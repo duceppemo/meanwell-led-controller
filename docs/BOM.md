@@ -21,18 +21,23 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | extra SDA pull-up for the SHT31-D (the 1-Wire pull-up with a DS18B20) |
-| J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back of the right edge, for the RJ12 jack's DIM+ / DIM− wires |
+| J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back, three columns in from the right edge, for the RJ12 jack's wires: DIM− in the entry nearer the USB edge, DIM+ in the other |
 | (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 4 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | sensor: wires to the TRRS jack (GND · SDA · VIN · SCL) |
-| J4 | 1 | Right-angle male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SBAN-M71RC | S1111EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+right+angle+male+header+strip) | knob |
-| PCB | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [AUSTOR 36-piece kit, 5 sizes](https://www.amazon.ca/dp/B074X2GDH2) | the kit's 4 × 6 cm board; fits the enclosure's M2 bosses |
+| J4 | 1 | Straight male header, cut 5 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip) | knob; straight, since there is no room beside the board for a socket on a right-angle header |
+| Board | 1 | Perfboard 60 × 40 mm, 20 × 14 holes, 2.54 mm, 4 mounting holes 56 × 36 mm apart | (generic "4 × 6 cm prototype PCB") | not stocked | [AUSTOR 36-piece kit, 5 sizes](https://www.amazon.ca/dp/B074X2GDH2) | the kit's 4 × 6 cm board; fits the enclosure's M2 bosses |
 | PSU | 1 | 5.1 V 3 A USB-C supply, North American plug | Raspberry Pi SC0218 | 2648-SC0218-ND | [search](https://www.amazon.ca/s?k=Raspberry+Pi+USB-C+power+supply) | plugs into the XIAO's USB-C through the enclosure's back wall (the only power input); not normally stocked at Digi-Key |
 | (cable) | 1 | Telephone cable, RJ11 6P4C plugs (pins 2–5 wired) | (generic) | | [6 ft, 3-pack](https://www.amazon.ca/dp/B0BG863P4N) | fits the RJ12 jack and carries pins 2 and 5; phone cables are often reversed end to end: check which far-end pin is DIM+ |
 
+**Instead of the perfboard,** you can order the [controller PCB](../hardware/pcb/). It has
+the same outline, the same holes and the same parts as above, but no wire W1. Upload
+`hardware/pcb/fab/meanwell_led_controller_gerbers.zip` to a board maker such as JLCPCB or
+PCBWay, with the standard 2-layer, 1.6 mm options.
+
 The earlier, larger layout also had a 5 V screw terminal J1 with a protection diode D1,
 and an optional 100 µF capacitor C1. The 60 × 40 mm layout leaves all three out: power
-comes through the XIAO's USB-C, a terminal would hit the encoder inside the enclosure, and
-the XIAO has its own supply capacitors.
+comes through the XIAO's USB-C, its only power input, and the XIAO has its own supply
+capacitors.
 
 ### Transistor alternatives
 
@@ -68,7 +73,7 @@ Wiring is in [HARDWARE.md](HARDWARE.md#sht31-d-temperature-and-humidity-i2c).
 | Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|---|
 | 1 | SHT31-D temperature and humidity breakout, I2C, with pull-ups | [Adafruit 2857](https://www.adafruit.com/product/2857) | [2857](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/2857/5804106) | [search](https://www.amazon.ca/s?k=Adafruit+SHT31-D) | in a small printed housing; leave the sensor open to the air (vents or a mesh window), away from the lamp's direct light |
-| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | needs a hole in the enclosure; check the hole size on the part you buy (Amazon's PJ-392 style jacks take about 6 mm, the Tensility one more); wired to J3 |
+| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | in the enclosure's 9.6 mm left-wall hole (v10, sized for the Tensility jack: M9 thread, panel 1.0–4.8 mm); Amazon's PJ-392 style jacks need a 6 mm hole instead (set `JACK_D = 6.0` in `gen_enclosure.py`); wired to J3 |
 | 1 | 3.5 mm 4-pole (TRRS) male-to-male cable, 1 m, cut in two | (generic) | | [search](https://www.amazon.ca/s?k=3.5mm+TRRS+4+pole+male+to+male+cable+1m) | one half gives the plug and the cable in one; solder the sensor to the cut end. Check the listing says 4-pole: many aux cables are 3-pole |
 
 No good 1-Wire humidity sensor is still made (the old ones paired a DS2438 with an analog
@@ -88,7 +93,7 @@ the I2C pins to -1 and the 1-Wire pin to 21 in Settings → Sensors.
 
 ## Enclosure hardware
 
-For the printed enclosure (base 76 × 56 × 8 mm, cover 76 × 56 × 34 mm).
+For the printed enclosure, v10 (base 76 × 64 × 8 mm, cover 76 × 64 × 34 mm).
 
 | Qty | Part | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|

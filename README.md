@@ -91,10 +91,12 @@ the ideas not implemented yet.
   circuits, pin maps, perfboard layout, temperature sensor, knob and relay wiring
 - [docs/WEB_UI.md](docs/WEB_UI.md) — first start, UI pages, security, REST API with
   Home Assistant examples, BLE provisioning
-- [hardware/enclosure](hardware/enclosure/) — 3D-printable enclosure (STEP) for the
-  60 × 40 mm perfboard, with what goes where
+- [hardware/enclosure](hardware/enclosure/) — 3D-printable enclosure (STEP, STL, from a
+  build123d script) for the 60 × 40 mm board, perfboard or PCB, with what goes where
 - [hardware/sensor-housing](hardware/sensor-housing/) — 3D-printable hanging housing
   (STEP, STL) for the SHT31-D sensor
+- [hardware/pcb](hardware/pcb/) — KiCad project and Gerbers for a printed circuit board that
+  replaces the perfboard in the same enclosure
 - [docs/BOM.md](docs/BOM.md) — bill of materials with Digi-Key part numbers: controller
   on perfboard, knob, SHT31-D sensor, relay, optocoupler stage, touch panel
 - [docs/DISPLAY.md](docs/DISPLAY.md) — the optional touch panel: install, Wi-Fi setup,
