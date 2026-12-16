@@ -85,9 +85,11 @@ through it at their own size, so an opening too small or in the wrong place show
 collision. With the current parameters nothing collides.
 
 Treat the KY-040 as the least certain one. It is modelled from a photo: 31 × 19 mm, shaft 9 mm
-from the end without the header, encoder body 6.5 mm deep. Vendors' drawings disagree, so
-measure yours: `KY_HEADER_X` is the distance from the shaft's axis to the outer face of the
-plastic on its header, 16 mm in the model. Up to about 19 mm fits; beyond that, raise `KNOB_X`.
+from the end without the header, encoder body 6.5 mm deep. The one number that matters,
+`KY_HEADER_X`, is measured: the distance from the shaft's axis to the outer face of the
+plastic on its header (the face the pins come out of): 14 mm on our module. Vendors'
+drawings disagree, so check yours. Up to about 19 mm fits; beyond that, raise `KNOB_X` by the
+difference.
 
 ## Changing it
 

@@ -80,7 +80,8 @@ KNOB_X, KNOB_Z, KNOB_D = 4.5, 17.0, 7.0                         # front wall
 JACK_Y, JACK_Z, JACK_D = -12.5, 11.0, 9.6                       # left wall; cutout 9.2 to 10.5
 # KY-040: shaft axis to the outer face of the plastic on its right-angle header, on the module
 # (vendors' drawings disagree: measure yours). Up to about 19 mm fits; beyond that, raise KNOB_X.
-KY_HEADER_X = 16.0
+# Measured on our module: 14 mm.
+KY_HEADER_X = 14.0
 
 CORNERS = [(sx * (WIDTH / 2 - CORNER_IN), y) for sx in (-1, 1) for y in (BACK_Y - CORNER_IN, FRONT_Y + CORNER_IN)]
 IN_X = WIDTH / 2 - WALL
