@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="780" viewBox="0 0 960 780" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
   <title>Optocoupler drive of a Mean Well DIM+/DIM- input</title>
-  <desc>A XIAO ESP32-C3 GPIO drives the LED of a PC817 optocoupler through a 330 Ω resistor; a 1 kΩ resistor from the GPIO to 3.3 V keeps the LED on while the GPIO floats at boot. The LED cathode returns to ESP32 ground. Across the isolation barrier the phototransistor collector goes to DIM+ and its emitter to DIM-; the driver's internal 100 µA source pulls DIM+ to about 10 V when the phototransistor is off, and an optional 10 kΩ pull-up to an isolated 12 V supply sharpens the edges. The waveform strip shows the inverted DIM+ signal, a parts card lists values, and a pinout card shows the DIP-4 package.</desc>
+  <desc>A XIAO ESP32-C3 GPIO drives the LED of a PC817 optocoupler through a 330 Ω resistor; a 1 kΩ resistor from the GPIO to 3.3 V keeps the LED on while the GPIO floats at boot. The LED cathode returns to ESP32 ground. Across the isolation barrier the phototransistor collector goes to DIM+ and its emitter to DIM-; the driver's internal 100 µA source pulls DIM+ to about 10 V when the phototransistor is off, and an optional 10 kΩ pull-up to an isolated 10 V supply (12 V only if the driver's datasheet allows it) sharpens the edges. The waveform strip shows the inverted DIM+ signal, a parts card lists values, and a pinout card shows the DIP-4 package.</desc>
   <defs>
     <style>
       .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
@@ -81,14 +81,14 @@
   <path class="dim" d="M600,250 L700,250"/>
   <text class="s" x="650" y="268" text-anchor="middle">driver side</text>
 
-  <!-- optional 12 V pull-up -->
+  <!-- optional 10 V pull-up -->
   <circle class="node" cx="650" cy="150" r="3"/>
   <path class="opt" d="M650,150 L650,110"/>
   <rect x="643" y="80" width="14" height="30" fill="#ffffff" stroke="#1f2328" stroke-width="1.4" stroke-dasharray="4 3"/>
   <path class="opt" d="M650,80 L650,62"/>
   <text class="t" x="636" y="92" text-anchor="end" font-weight="600" font-size="12">R3  10 kΩ</text>
   <text class="s" x="636" y="105" text-anchor="end">optional</text>
-  <text class="s" x="690" y="52" text-anchor="end">+12 V (isolated, GND to DIM−)</text>
+  <text class="s" x="690" y="52" text-anchor="end">+10 V (isolated, GND to DIM−)</text>
 
   <!-- Mean Well driver -->
   <rect class="box" x="700" y="56" width="220" height="234" rx="8"/>
@@ -139,7 +139,7 @@
   <text class="t" x="656" y="398" font-size="12"><tspan font-weight="600">R1</tspan>  330 Ω LED resistor</text>
   <text class="t" x="656" y="416" font-size="12"><tspan font-weight="600">R2</tspan>  1 kΩ GPIO to 3.3 V</text>
   <text class="s" x="656" y="430">     470 Ω if R3 is fitted</text>
-  <text class="t" x="656" y="448" font-size="12"><tspan font-weight="600">R3</tspan>  10 kΩ to isolated +12 V, optional</text>
+  <text class="t" x="656" y="448" font-size="12"><tspan font-weight="600">R3</tspan>  10 kΩ to isolated +10 V, optional</text>
   <text class="t h" x="656" y="476" font-size="13">In Settings → Channels</text>
   <text class="s" x="656" y="492">tick <tspan font-weight="600" fill="#1f2328">Invert</tspan>, PWM ≤ 500 Hz (≤ 1 kHz with R3),</text>
   <text class="s" x="656" y="506">Min % = 8 (XLG) or 6 (HLG-C)</text>

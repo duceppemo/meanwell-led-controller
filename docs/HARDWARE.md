@@ -39,7 +39,8 @@ HLG "B" types (check the block diagram of your exact model). Tie the ESP32 groun
 
 ## Level shifting 3.3 V PWM to the 10 V input
 
-The ESP32 outputs 3.3 V, and the driver interprets 3.3 V as ~33 %. Three proven options:
+The ESP32 outputs 3.3 V, and the driver interprets 3.3 V as ~33 %. Three common options (only A has been
+built for this project so far):
 
 ### A. Open-collector / open-drain (simplest, 1 transistor per channel)
 
@@ -69,7 +70,7 @@ The BC547 is the safer part at 3.3 V. A 2N7000's gate threshold can be as high a
 which is enough for one driver's 100 µA but leaves little margin with option B.
 
 > **If the controller loses power, the light goes to full.** The boot pull-up takes its
-> current from the controller's 3.3 V. Without it (5 V supply failed, USB or J1 unplugged,
+> current from the controller's 3.3 V. Without it (5 V supply failed, USB unplugged,
 > XIAO pulled from its socket) the transistor turns off and the driver's own source pulls
 > DIM+ up to 100 %. A cut DIM cable does the same, and in all these cases thermal
 > protection is gone too. Where that matters, feed the controller from the same switched
@@ -84,7 +85,7 @@ your driver's datasheet lists it as allowed on DIM+. Still inverted → tick Inv
 
 ### C. Optocoupler (galvanic isolation, e.g. long cable runs or multiple mains drivers)
 
-![Optocoupler stage: the GPIO drives the PC817 LED through 330 Ω with a 1 kΩ boot pull-up to 3.3 V, the cathode returns to ESP32 ground; across the isolation barrier the phototransistor collector goes to DIM+ and the emitter to DIM-, with an optional 10 kΩ pull-up to an isolated 12 V supply. Waveforms, parts and the DIP-4 pinout are shown below the schematic.](images/optocoupler.svg)
+![Optocoupler stage: the GPIO drives the PC817 LED through 330 Ω with a 1 kΩ boot pull-up to 3.3 V, the cathode returns to ESP32 ground; across the isolation barrier the phototransistor collector goes to DIM+ and the emitter to DIM-, with an optional 10 kΩ pull-up to an isolated 10 V supply. Waveforms, parts and the DIP-4 pinout are shown below the schematic.](images/optocoupler.svg)
 
 The phototransistor replaces Q1 from option A, and the driver's own 100 µA source still
 pulls DIM+ high. GPIO high lights the LED, which pulls DIM+ low, so this stage is also
@@ -93,7 +94,8 @@ joined to DIM-, otherwise the isolation is lost.
 
 **Boot state.** R2 from the GPIO to 3.3 V keeps about 1.6 mA in the LED while the GPIO
 floats, enough to hold DIM+ low against the driver's 100 µA, so the light stays off until
-the firmware runs. If you fit the optional 12 V pull-up R3, it draws 1.2 mA, so drop R2 to
+the firmware runs. If you fit the optional 10 V pull-up R3 (12 V only if your driver's datasheet
+allows it on DIM+, as for option B), it draws 1 mA (1.2 mA at 12 V), so drop R2 to
 470 Ω and use a PC817 of rank B or better (CTR ≥ 130 %): an unranked part can have half
 that, which is not enough to hold DIM+ low at boot. A larger R3 (22–47 kΩ) also helps.
 
@@ -114,6 +116,7 @@ unnecessary: options A–C work just as well with Invert ticked.
 |---|---|---|---|---|
 | esp32dev (WROOM-32) | 25, 26, 27, 22, 32, 33, 13, 23 | 1-Wire 4 | 0 (BOOT) | 2 (on-board LED) |
 | **xiao-c3** (Seeed XIAO ESP32-C3) | 3, 7, 10 (D1, D5, D10); 1 channel enabled by default | SHT31-D I2C: SDA 21 (D6), SCL 20 (D7); no 1-Wire | 9 (BOOT) | none; knob on D2/D3/D4 (GPIO 4/5/6); with one channel, D5 (GPIO 7) is free for a relay |
+| **xiao-s3** (Seeed XIAO ESP32-S3) | 2, 6, 9 (D1, D5, D10); 1 channel enabled by default | SHT31-D I2C: SDA 43 (D6), SCL 44 (D7); no 1-Wire | 0 (BOOT, on the board) | orange user LED (GPIO 21, lit when low); knob on D2/D3/D4 (GPIO 3/4/5). Same D-pins as the xiao-c3, so it drops into the same board |
 | esp32-c3-devkitm-1 | 3, 4, 5, 6, 7, 10 | 1-Wire 1 | 9 (BOOT) | on-board RGB LED (GPIO 8) |
 | esp32-s3-devkitc-1 | 4, 5, 6, 7, 15, 16, 17, 18 | 1-Wire 8 | 0 (BOOT) | on-board RGB LED (GPIO 48 on v1.0; v1.1 moved it to GPIO 38, so the blink only works on v1.0) |
 
@@ -121,13 +124,15 @@ Pins are only defaults and can be changed from the web UI. The SHT31-D's I2C pin
 by default except on the XIAO; set them in Settings → Sensors on the other boards. Avoid GPIO 0, 2, 12, 15 on
 the classic ESP32 for outputs (boot strapping pins), GPIO 14 (pulses during boot) and
 GPIO 34–39 (input only). On the C3 avoid GPIO 2, 8, 9 (strapping) and 18/19 (USB).
+On the S3 avoid GPIO 0, 45, 46 (strapping) and 19/20 (USB); GPIO 3 (the XIAO's D2) is a
+strapping pin too, but only matters when a JTAG eFuse is burned, so the knob can use it.
 
 The firmware refuses pins the chip cannot use for the job: the SPI flash pins (6–11 on the
 classic ESP32, 12–17 on the C3, 26–37 on the S3), the USB pins, and input-only pins for
 outputs. A refused pin keeps its previous value, which also protects a board from a backup
 made on a different board type.
 
-![Header pinouts of the XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its firmware default: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid](images/pin_maps.svg)
+![Header pinouts of the XIAO ESP32-C3, XIAO ESP32-S3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its firmware default: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid](images/pin_maps.svg)
 
 Header order is taken from the Espressif user guides (DevKitC V4, C3-DevKitM-1,
 S3-DevKitC-1 v1.1) and the standard XIAO footprint. Many "ESP32 dev board" clones use a
@@ -147,7 +152,7 @@ log; the BOOT button still gives the 5 s access-point and 15 s factory-reset ges
 
 ### Perfboard prototype (XIAO, one driver)
 
-![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, straight knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back, set in from the right edge, shaded zones where the RJ12 keystone jack and the TRRS probe jack reach over the board, with R1, R2, R3, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
+![Perfboard layout on a 60 by 40 mm board with 20 by 14 holes and four M2 mounting holes: XIAO ESP32-C3 on female headers at the top left, straight knob header J4 on the left edge, SHT31-D sensor header J3 at the bottom edge, screw terminal J2 for the RJ12 jack's wires at the back, set in from the right edge, shaded zones where the RJ12 keystone jack and the TRRS probe jack reach over the board, with R1, R2, the standing resistors R3 to R5, Q1 and one insulated wire W1; the solder side is drawn mirrored with every wire coloured by net, plus the parts list and build checks](images/perfboard.svg)
 
 One controller per light bar on a **60 × 40 mm perfboard** (20 × 14 holes, A–T and 1–14,
 2.54 mm), the common "4 × 6 cm" prototype board with four mounting holes 56 × 36 mm apart.
@@ -195,7 +200,11 @@ name when you flip the board.
   wire W1 on the component side. A bare encoder leaves it free.
 - J3 goes to the enclosure's 3.5 mm 4-pole (TRRS) jack, and the SHT31-D hangs from it on
   about 1 m of cable (see [Temperature and humidity sensor](#temperature-and-humidity-sensor)).
-  R3 is an extra pull-up on SDA; the breakout has its own on both lines.
+  R3 and R4 (4.7 kΩ) are extra pull-ups on SDA and SCL, for the 1 m cable; the breakout has
+  its own 10 kΩ on both lines. R5 (47 Ω) feeds the sensor's 3.3 V (J3 VIN), so a short in the
+  plug or the cable can't pull the XIAO's 3.3 V down and reset it. R3 to R5 stand on end,
+  with the body over the hole the drawing circles; 3.3 V and the sensor's 3.3 V are separate
+  wires, so leave holes M10 and M11 unbridged.
 - There is no relay header. With one channel, D5 is free if you want to wire a relay
   module by hand.
 
@@ -229,18 +238,22 @@ so its height can follow the plants:
 |---|---|---|---|
 | tip | SDA | D6 | SDA |
 | ring 1 (next to the tip) | SCL | D7 | SCL |
-| ring 2 | 3.3 V | 3V3 | VIN |
+| ring 2 | 3.3 V | 3V3, through R5 (47 Ω) | VIN |
 | sleeve | GND | GND | GND |
 
-- Plug or unplug it with the USB power off: a 3.5 mm plug briefly touches the wrong
-  contacts while it slides in, which can reset the controller.
-- The firmware reads it every 10 s at 100 kHz, which is fine over 1 m. It finds a sensor
+- A 3.5 mm plug briefly touches the wrong contacts while it slides in. R5 limits the current
+  when ring 2 (3.3 V) brushes the sleeve (GND), about 70 mA, so the controller should keep
+  running, and it also protects against a crushed cable. Still, plug it in with the USB
+  power off when you can: that has not been tried on hardware yet.
+- The firmware reads it every 10 s at 100 kHz. R3 and R4 in parallel with the breakout's
+  10 kΩ give each line about 3.2 kΩ, which keeps the rising edges well within the I2C limit
+  on 1 m of cable. It finds a sensor
   plugged in later by itself, and drops the reading after three failed reads in a row.
 - In its housing, leave the sensor open to the air (vents or a mesh window) and out of the
   lamp's direct light, which would read high. The printable
   [sensor housing](../hardware/sensor-housing/) does both when it hangs plumb.
 - At canopy height, thermal protection follows the air temperature, not the heat sink's:
-  lower the thresholds in Settings → Protection to suit your plants (the defaults of
+  lower the thresholds in Effects → Thermal protection to suit your plants (the defaults of
   45 / 55 / 65 °C are meant for a heat sink).
 - Its address is 0x44 (the breakout's default) or 0x45; both are found.
 

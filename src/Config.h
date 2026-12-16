@@ -72,7 +72,7 @@ void configDefaults();
 bool configLoad();        // NVS, or a config.json left on LittleFS by older firmware
 bool configSave();        // NVS: survives web UI (filesystem) updates
 void configErase();       // factory reset of settings and schedules
-const char* deviceId();   // last two bytes of the Wi-Fi MAC as 4 hex digits, e.g. "B288"
+const char* deviceId();   // last two bytes of the Wi-Fi MAC as 4 hex digits, e.g. "A1B2"
 
 // True if `pin` is -1 (unused) or a GPIO this chip can use for that direction. Excludes
 // the SPI flash / PSRAM and USB pins: driving those crashes or disconnects the board.

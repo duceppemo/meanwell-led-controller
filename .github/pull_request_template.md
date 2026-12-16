@@ -9,4 +9,4 @@
 - [ ] Builds for every env I touched (see docs/BUILD.md)
 - [ ] `node test/ui/helpers.test.js` passes (if the web UI changed)
 - [ ] Docs in `docs/` updated, and a line added to CHANGELOG.md under *Unreleased*
-- [ ] Generated drawings changed through their `gen_*.py` script, not by hand
+- [ ] `perfboard.svg` / `pin_maps.svg` changed through their `gen_*.py` script, not by hand

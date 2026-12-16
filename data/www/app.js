@@ -436,7 +436,7 @@ async function watchWifi(ssid, attempt) {
             el.textContent = left;
           }, 500);
           $('#apLeft').textContent = Math.ceil((closeAt - Date.now()) / 1000);
-          $('#btnApClose').onclick = () => api('wifi/apclose').then(() => done('Setup network closed.'))
+          $('#btnApClose').onclick = () => api('wifi/apclose', null, 'POST').then(() => done('Setup network closed.'))
             // no answer, or one from another device: the phone has already left the setup network
             .catch(e => /not connected/.test(e.message) ? fail(e) : done('The setup network has already closed.'));
         } else say(`✓ Connected to <b>${esc(ssid)}</b>: ${links}.`, 'ok');
@@ -474,9 +474,9 @@ function renderSys() {
     ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];
   $('#sysInfo').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
 }
-$('#btnReboot').onclick = () => confirm('Reboot the controller?') && api('reboot').then(() => toast('Rebooting…')).catch(fail);
-$('#btnAp').onclick = () => api('wifi/ap').then(() => toast('Access point started')).catch(fail);
-$('#btnFactory').onclick = () => confirm('Erase all settings and schedules? The device restarts in access-point mode.') && api('factory').then(() => toast('Resetting…')).catch(fail);
+$('#btnReboot').onclick = () => confirm('Reboot the controller?') && api('reboot', null, 'POST').then(() => toast('Rebooting…')).catch(fail);
+$('#btnAp').onclick = () => api('wifi/ap', null, 'POST').then(() => toast('Access point started')).catch(fail);
+$('#btnFactory').onclick = () => confirm('Erase all settings and schedules? The device restarts in access-point mode.') && api('factory', null, 'POST').then(() => toast('Resetting…')).catch(fail);
 $('#btnOta').onclick = () => {
   const f = $('#otaFile').files[0]; if (!f) return toast('Choose a .bin file first', true);
   const type = $('#otaType').value;

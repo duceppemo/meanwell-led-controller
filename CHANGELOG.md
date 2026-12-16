@@ -5,6 +5,79 @@ Releases on GitHub carry both.
 
 ## Unreleased
 
+Fixes from a review of the whole project.
+
+### Controller firmware 0.3.5
+
+- New build `xiao-s3` for the Seeed XIAO ESP32-S3, a drop-in for the XIAO C3: every
+  function keeps its D-pin, and the board's orange LED shows the Wi-Fi state. Flashing
+  steps are in [docs/BUILD.md](docs/BUILD.md#flashing-a-xiao-esp32-s3).
+- **Fixed:** Reboot, Start access point, Factory reset and "Close the setup network now"
+  did nothing in the web UI (they were sent as GET and answered "not found").
+- **Fixed:** each lightning flash left the light near 100 % for seconds while it slewed
+  back down; flashes are now short again.
+- **Fixed:** the thermal protection fields could block saving in °F.
+- **Fixed:** changing the hostname (or restoring another board's backup) locked the page
+  out with "unknown host"; the old name now works until the next reboot. Hostnames are
+  checked: 1–31 letters, digits or `-`.
+- **Fixed:** a channel, relay or sensor set on the BOOT button's pin made the board start
+  its access point and then factory-reset itself. That pin, the status LED's pin and pins
+  already used by another function are now refused.
+- Thermal protection uses the hottest valid reading when an SHT31-D and a DS18B20 are both
+  fitted, and ignores the DS18B20's 85 °C power-on value.
+- Acclimation started before the clock is set now waits for the clock instead of being
+  skipped.
+- A channel's maximum can no longer be set below its minimum.
+- A firmware update that never brings up Wi-Fi or the setup network rolls back to the
+  previous version.
+- While the setup network is up, the board stops scanning for the home network between
+  retries, so phones stay connected during setup. Pages opened under another site's name
+  on the setup network go to the setup page.
+- Uploads: a second upload no longer breaks one in progress, and a firmware file uploaded
+  as the web UI is refused.
+- Restoring a backup with other Wi-Fi details joins that network; an empty profile list
+  falls back to the default profiles.
+- The API answers 415 instead of 404 when a POST's Content-Type is not exactly
+  `application/json`.
+- BLE build: Wi-Fi details are only accepted while the board has no network saved or its
+  setup network is up.
+
+### Touch panel 0.3.8
+
+- Commands are kept per controller: switching controllers can no longer drop a command
+  that was still waiting to be sent.
+- Controllers are told apart by hostname, so a router that swaps two controllers' IPs no
+  longer mixes up their settings.
+- Manual waits until the controller's "Back to Auto after" setting has been read, so it is
+  never sent without it.
+- Device discovery runs in the background and offline controllers are polled less often,
+  so taps reach the controller without delay.
+- Replies are capped at 16 KB, and other devices on the network are probed less often.
+- The clock shows `--:--` while the controller's clock is not set.
+- The setup network's password is longer (10 characters) and generated with the radio on.
+- Changing the OTA password restarts the panel so it takes effect.
+- Screenshot build: controller IPs and board IDs are masked too, and a red corner marks
+  the build on screen.
+
+### Hardware
+
+- Controller PCB (hardware/pcb, not fabricated yet), enclosure v10 (hardware/enclosure)
+  and a printable SHT31-D housing (hardware/sensor-housing).
+- R4, 4.7 kΩ: pull-up on SCL, so both I2C lines have one over the 1 m TRRS cable.
+- R5, 47 Ω: in series with the 3.3 V feed to the probe jack, so plugging the jack in or a
+  crushed cable no longer resets the controller.
+- R3 now stands upright next to R4 and R5, and the probe-jack keep-out reaches 15.5 mm, on
+  the PCB and the perfboard alike.
+- `gen_pcb.py` only exports the Gerbers when ERC and DRC are clean. `gen_enclosure.py` has a
+  jack table (`JACK = "PJ-392"` for the 6 mm jacks), fails when the board model is missing,
+  and the knob hole is 7.3 mm.
+- The pin-map drawing includes the XIAO ESP32-S3.
+
+### Documentation
+
+- Corrected statements left over from the SHT31-D and Wi-Fi changes, the 10 V pull-up
+  advice, and the KiCad library notice. Added what has been tested on hardware so far.
+
 ## Controller 0.3.4 · panel 0.3.7 (2026-12-11)
 
 ### Controller firmware 0.3.4

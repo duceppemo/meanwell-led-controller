@@ -29,7 +29,7 @@ bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
 uint32_t s_seenVer = 0;
 Controller s_list[MAX_CTRL];
 int s_n = 0, s_sel = 0;
-IPAddress s_selIp;
+uint16_t s_selId = 0;
 char s_msg[64] = "";                 // one-line feedback on the settings screen
 uint32_t s_msgAt = 0;                // when it was set: it gives way to the pressure line after 5 s
 uint32_t s_wifiArmUntil = 0;         // "Wi-Fi setup" needs a second tap within 4 s
@@ -96,8 +96,12 @@ void fit(const char* s, char* out, size_t n, const lgfx::IFont* font, int maxW) 
 
 void text(int slot, int x, int y, int w, int h, const char* s, uint16_t fg, uint16_t bg,
           Datum datum = Datum::middle_left, const lgfx::IFont* font = nullptr) {
+  // the key holds a hash of the whole text, so two long texts that only differ past what
+  // fits in the key are still told apart
+  uint32_t hash = 2166136261u;
+  for (const char* p = s; *p; p++) hash = (hash ^ (uint8_t)*p) * 16777619u;
   char key[80];
-  snprintf(key, sizeof(key), "%04X%04X%d%s", fg, bg, font == F_BIG, s);
+  snprintf(key, sizeof(key), "%04X%04X%d%08lX%s", fg, bg, font == F_BIG, (unsigned long)hash, s);
   if (slot >= 0 && !strcmp(s_cache[slot], key)) return;
   if (slot >= 0) strlcpy(s_cache[slot], key, sizeof(s_cache[slot]));
   char shown[64];
@@ -207,8 +211,9 @@ void dashDynamic() {
   }
 
   if (!st.valid) {
-    char w[48];
-    snprintf(w, sizeof(w), c->failures >= 2 ? "Not answering: %s" : "Waiting for %s ...", c->ip.toString().c_str());
+    char w[64], addr[40];
+    ctrlAddress(*c, addr, sizeof(addr));
+    snprintf(w, sizeof(w), c->failures >= 2 ? "Not answering: %s" : "Waiting for %s ...", addr);
     text(1, 6, 35, 308, 26, w, c->failures >= 2 ? DANGER : MUTED, BG);
     return;
   }
@@ -237,8 +242,8 @@ void dashDynamic() {
 
   // clock, temperature and humidity, or the offline warning
   // in the controller's units (Settings → Units in its web UI); the API is always 24 h and °C
-  char info[40], hhmm[8] = "--:--";
-  if (strlen(st.clock) >= 16) {
+  char info[40], hhmm[8] = "--:--";   // also while the controller's clock was never set
+  if (st.timeKnown && strlen(st.clock) >= 16) {
     int h = atoi(st.clock + 11);
     if (c->clock12) snprintf(hhmm, sizeof(hhmm), "%d:%.2s%c", (h % 12) ? h % 12 : 12, st.clock + 14, h < 12 ? 'a' : 'p');
     else snprintf(hhmm, sizeof(hhmm), "%.5s", st.clock + 11);
@@ -387,6 +392,10 @@ void drawFull() {
     case S_SETTINGS: settingsFull(); break;
     default: break;
   }
+#ifdef PANEL_SCREENSHOT
+  // a small red corner on every screen: this build runs an open screenshot server on :8080
+  gfx->fillTriangle(312, 0, 319, 0, 319, 7, DANGER);
+#endif
 }
 
 // ---------------------------------------------------------------- actions
@@ -417,7 +426,7 @@ void sendDrag(bool final) {
   if (s_dragId == SL_MASTER) {
     if (!final) return;
     s_dragSent = s_dragVal;
-    netSetMaster(c->ip, s_dragVal);
+    netSetMaster(c->id, s_dragVal);
     s_holdMaster = { s_dragVal, millis() + 3000 };
     return;
   }
@@ -429,15 +438,15 @@ void sendDrag(bool final) {
   // carry the first channel's old level
   float levels[MAX_CH];
   for (int i = 0; i < c->st.nch; i++) levels[i] = held(s_holdCh[i]) ? s_holdCh[i].v : c->st.ch[i].manual;
-  netSetManual(c->ip, levels, c->st.nch, c->autoReturnMin * 60UL);   // each drag restarts it, like a knob click
+  netSetManual(c->id, levels, c->st.nch);   // each drag restarts the auto-return, like a knob click
 }
 
 void action(uint8_t id) {
   const Controller* c = cur();
   bool live = c && c->st.valid && c->online;
   switch (id) {
-    case B_PREV: if (s_n > 1) netSelectIp(s_list[(s_sel + s_n - 1) % s_n].ip); break;
-    case B_NEXT: if (s_n > 1) netSelectIp(s_list[(s_sel + 1) % s_n].ip); break;
+    case B_PREV: if (s_n > 1) netSelect(s_list[(s_sel + s_n - 1) % s_n].id); break;
+    case B_NEXT: if (s_n > 1) netSelect(s_list[(s_sel + 1) % s_n].id); break;
     case B_SETTINGS: s_settings = true; s_msg[0] = 0; break;
     case B_BACK: s_settings = false; break;
     case B_RESCAN: netRescan(); snprintf(s_msg, sizeof(s_msg), "Searching ..."); s_msgAt = millis(); s_changed = true; break;
@@ -460,16 +469,16 @@ void action(uint8_t id) {
       s_msg[0] = 0;                      // show the live pressure line
       s_full = true;
       break;
-    case B_AUTO: if (live) netSetMode(c->ip, "auto"); break;
-    case B_OFF: if (live) netSetMode(c->ip, "off"); break;
-    case B_PAUSE: if (live) netSetMode(c->ip, "off", 1800); break;
+    case B_AUTO: if (live) netSetMode(c->id, "auto"); break;
+    case B_OFF: if (live) netSetMode(c->id, "off"); break;
+    case B_PAUSE: if (live) netSetMode(c->id, "off", 1800); break;
     case B_MANUAL:
       // like the web UI: start Manual from the level before master scaling
       if (live) {
         float levels[MAX_CH];
         for (int i = 0; i < c->st.nch; i++) levels[i] = roundf(c->st.ch[i].base);
         clearHolds();
-        netSetManual(c->ip, levels, c->st.nch, c->autoReturnMin * 60UL);
+        netSetManual(c->id, levels, c->st.nch);
       }
       break;
   }
@@ -562,9 +571,9 @@ void uiLoop() {
     s_seenVer = v;
     int sel = 0;
     s_n = netControllers(s_list, MAX_CTRL, &sel);
-    IPAddress ip = s_n ? s_list[sel].ip : IPAddress();
+    uint16_t id = s_n ? s_list[sel].id : 0;
     s_sel = sel;
-    if (ip != s_selIp) { s_selIp = ip; s_full = true; clearHolds(); cancelDrag(); }
+    if (id != s_selId) { s_selId = id; s_full = true; clearHolds(); cancelDrag(); }
     s_changed = true;
   }
   NetState ns = netState();

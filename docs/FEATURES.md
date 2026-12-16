@@ -55,8 +55,9 @@
 
 ### Protection and biology
 - **Acclimation**: new plants / corals start at X % and ramp to 100 % over N days.
-- **Thermal protection** with an SHT31-D, a DS18B20 or a temperature posted from outside: proportional
-  dimming between two thresholds, latched shutdown above a third, automatic recovery.
+- **Thermal protection** with an SHT31-D, a DS18B20 or a temperature posted from outside (the
+  hottest valid reading counts when there are several): proportional dimming between two
+  thresholds, latched shutdown above a third, automatic recovery. Not yet tested on hardware.
 - **Clock loss handling**: time is persisted to NVS every 5 min and restored at boot as
   "approximate" so a power cut without NTP does not leave the lights at a fallback level;
   a configurable fallback level is used only when the time was never known.
@@ -68,9 +69,10 @@
 - **Web UI** (single page, mobile friendly) served from LittleFS. Settings and schedules
   are stored separately in NVS, so a UI update never erases them.
 - **REST API** (JSON) for everything the UI does → Home Assistant RESTful integration, Node-RED, curl.
-- **OTA** firmware and filesystem update from the browser; backup / restore of all settings and schedules as one JSON file.
+- **OTA** firmware and filesystem update from the browser, with automatic rollback when a new
+  image does not come up; backup / restore of all settings and schedules as one JSON file.
 - Optional **BLE provisioning** build (`esp32dev-ble`): write SSID / password to GATT
-  characteristics from a phone app such as nRF Connect.
+  characteristics from a phone app such as nRF Connect, while the setup access point is up.
 - NTP with POSIX TZ (DST aware), or clock set from the browser when offline.
 
 ## Not implemented (ideas for later)

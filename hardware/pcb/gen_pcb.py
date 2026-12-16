@@ -9,7 +9,8 @@ Run with KiCad's own Python (it needs pcbnew), from any folder:
     "C:/Program Files/KiCad/10.0/bin/python.exe" gen_pcb.py
 It writes the project next to this script, checks it (ERC, the netlist against the perfboard's
 in docs/images/gen_perfboard.py, DRC with schematic parity) and exports Gerbers, drill files, a
-STEP model and renders. It exits with status 1 if ERC or DRC finds anything.
+STEP model and renders. If ERC or DRC finds anything it stops before the exports, leaving fab/
+and the STEP model as they were, and exits with status 1.
 Made with KiCad 10.0.
 """
 import json
@@ -69,9 +70,11 @@ NETS = {   # ref -> {pin: net}; None = not connected
     "R1": {"1": "PWM", "2": "BASE"},                 # base resistor
     "R2": {"1": "+3V3", "2": "BASE"},                # boot pull-up: Q1 on, light off, until D1 is driven
     "R3": {"1": "SDA", "2": "+3V3"},                 # extra SDA pull-up (1-Wire pull-up with a DS18B20)
+    "R4": {"1": "SENSOR_3V3", "2": "SCL"},           # extra SCL pull-up, for 1 m of cable
+    "R5": {"1": "+3V3", "2": "SENSOR_3V3"},          # sensor feed: a short in the cable can't pull 3V3 down
     "Q1": {"1": "DIM+", "2": "BASE", "3": "GND"},    # BC547: 1 C, 2 B, 3 E
     "J2": {"1": "DIM+", "2": "GND"},                 # RJ12 jack pin 2 (DIM+) to J2.1, pin 5 (DIM-) to J2.2
-    "J3": {"1": "GND", "2": "SDA", "3": "+3V3", "4": "SCL"},          # to the TRRS jack
+    "J3": {"1": "GND", "2": "SDA", "3": "SENSOR_3V3", "4": "SCL"},    # to the TRRS jack
     "J4": {"1": "GND", "2": "+3V3", "3": "KNOB_SW", "4": "KNOB_B", "5": "KNOB_A"},  # knob, KY-040
 }
 POWER = {"GND", "+3V3"}
@@ -187,6 +190,8 @@ XIAO_SYM = f"""(kicad_symbol_lib
 """
 
 
+R_VERT = "R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical_TightCourtyard"   # R3-R5, standing
+
 # ============================================================================ schematic
 # (ref, lib_id, value, footprint, x, y, rotation) on an A4 sheet, millimetres, y down.
 SYMBOLS = [
@@ -195,8 +200,9 @@ SYMBOLS = [
      "Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical", 67.31, 92.71, 0),
     ("J3", "Connector_Generic:Conn_01x04", "SHT31-D (TRRS jack)",
      "Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical", 129.54, 143.51, 0),
-    ("R3", "Device:R", "4k7", f"{LIB}:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard",
-     101.6, 143.51, 0),
+    ("R3", "Device:R", "4k7", f"{LIB}:{R_VERT}", 101.6, 143.51, 0),
+    ("R4", "Device:R", "4k7", f"{LIB}:{R_VERT}", 88.9, 143.51, 0),
+    ("R5", "Device:R", "47", f"{LIB}:{R_VERT}", 76.2, 143.51, 0),
     ("R1", "Device:R", "1k", f"{LIB}:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard",
      201.93, 87.63, 90),
     ("R2", "Device:R", "10k", f"{LIB}:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard",
@@ -215,8 +221,9 @@ NOTES = [
                     "tick Invert. R2 holds Q1 on (light off) until the firmware drives D1. PWM 1 kHz or less.", 1.27),
     (172.72, 120.65, "J2 goes to the RJ12 keystone jack: pin 2 DIM+, pin 5 DIM-.\n"
                      "GND meets the driver at DIM- only, never at the LED output.", 1.27),
-    (86.36, 160.02, "J3 goes to the 3.5 mm TRRS jack: tip SDA, ring 1 SCL, ring 2 3.3 V, sleeve GND.\n"
-                    "R3 adds to the breakout's own 10k pull-ups; with a DS18B20 it is the 1-Wire pull-up.", 1.27),
+    (68.58, 167.64, "J3 goes to the 3.5 mm TRRS jack: tip SDA, ring 1 SCL, ring 2 3.3 V, sleeve GND.\n"
+                    "R5 feeds the sensor, so a short in the plug or the cable can't pull the XIAO's 3.3 V down.\n"
+                    "R3 and R4 add to the breakout's own 10k pull-ups; with a DS18B20, R3 is the 1-Wire pull-up.", 1.27),
     (40.64, 113.03, "J4: KY-040 module or bare encoder.\nThe module's + pin must be on 3.3 V.", 1.27),
 ]
 
@@ -405,6 +412,35 @@ def build_footprint_lib():
     res.SetLibDescription(res.GetLibDescription() + "; courtyard narrowed to the pads at the lead ends")
     io.FootprintSave(str(lib), res)
 
+    # Standing resistor (R3-R5), body over pad 1. Its courtyard is a circle round the body with
+    # 0.15 mm to spare and one round pad 2 with 0.2 mm, joined by a 1 mm neck: R3-R5 stand next
+    # to each other, to R2's lead and to the XIAO's sockets at the perfboard's 2.54 mm pitch,
+    # where KiCad's own rectangle (1.5 mm round the body) makes them overlap.
+    vstd = "R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical"
+    res = pcbnew.FootprintLoad(str(SHARE / "footprints" / "Resistor_THT.pretty"), vstd)
+    for item in list(res.GraphicalItems()):
+        if item.GetLayer() == pcbnew.F_CrtYd:
+            res.Remove(item)
+    pads = sorted(res.Pads(), key=lambda p: p.GetPosition().x)
+    px = pcbnew.ToMM(pads[1].GetPosition().x)                   # 2.54
+    pr = pcbnew.ToMM(pads[1].GetSize().x) / 2
+    r1, r2, nw = 1.25 + 0.15, pr + 0.2, 0.5                     # body (2.5 mm), pad 2, half the neck
+    a1, a2 = math.asin(nw / r1), math.asin(nw / r2)
+    pts = [(r1 * math.cos(t), r1 * math.sin(t)) for t in
+           (a1 + (2 * math.pi - 2 * a1) * k / 40 for k in range(41))]
+    pts += [(px + r2 * math.cos(t), r2 * math.sin(t)) for t in
+            (math.pi + a2 + (2 * math.pi - 2 * a2) * k / 24 for k in range(25))]
+    for (xa, ya), (xb, yb) in zip(pts, pts[1:] + pts[:1]):
+        seg = pcbnew.PCB_SHAPE(res, pcbnew.SHAPE_T_SEGMENT)
+        seg.SetStart(pcbnew.VECTOR2I(mm(xa), mm(ya)))
+        seg.SetEnd(pcbnew.VECTOR2I(mm(xb), mm(yb)))
+        seg.SetLayer(pcbnew.F_CrtYd)
+        seg.SetWidth(mm(0.05))
+        res.Add(seg)
+    res.SetFPID(pcbnew.LIB_ID(LIB, R_VERT))
+    res.SetLibDescription(res.GetLibDescription() + "; courtyard close round the body and pad 2")
+    io.FootprintSave(str(lib), res)
+
 
 
 # ============================================================================ PCB layout
@@ -428,7 +464,9 @@ PLACE = {
     "J3": ((5, 12), 90),     # GND SDA VIN SCL, left to right, clear of the probe jack in the corner
     "R1": ((11, 4), 0),
     "R2": ((7, 9), 0),
-    "R3": ((3, 10), 0),
+    "R3": ((5, 10), 90),     # standing, body on pad 1; pad 2 toward the USB edge
+    "R4": ((7, 10), 0),      # pad 2 to the right, on SCL
+    "R5": ((6, 9), 270),     # pad 2 toward the front edge
     "Q1": ((17, 6), 180),    # flat face toward the top edge: E B C from left to right
     "J2": ((16, 2), 90),     # pad 1 DIM+ below pad 2 DIM-, wires enter from the right; 3 columns in
                              # from the edge so a wire end goes in without hitting the enclosure wall
@@ -439,7 +477,8 @@ EXPECT = {
     "U1": {str(i + 1): (2, i + 1) if i < 7 else (8, 14 - i) for i in range(14)},
     "J4": {"1": (0, 7), "2": (0, 6), "3": (0, 5), "4": (0, 4), "5": (0, 3)},
     "J3": {"1": (5, 12), "2": (6, 12), "3": (7, 12), "4": (8, 12)},
-    "R1": {"1": (11, 4), "2": (15, 4)}, "R2": {"1": (7, 9), "2": (11, 9)}, "R3": {"1": (3, 10), "2": (7, 10)},
+    "R1": {"1": (11, 4), "2": (15, 4)}, "R2": {"1": (7, 9), "2": (11, 9)}, "R3": {"1": (5, 10), "2": (5, 9)},
+    "R4": {"1": (7, 10), "2": (8, 10)}, "R5": {"1": (6, 9), "2": (6, 10)},
     "Q1": {"1": (17, 6), "2": (16, 6), "3": (15, 6)},
     "J2": {"1": (16, 2), "2": (16, 0)},
 }
@@ -454,20 +493,22 @@ TRACKS = [
     ("BASE", "F", 0.3, [(11, 9), (11, 5), (15, 5)]),
     ("DIM+", "F", 0.5, [(17, 6), (17, 2), (16, 2)]),
     ("GND", "B", 0.6, [(15, 6), (14, 5), (14, 0), (16, 0)]),             # Q1 emitter to DIM-, round R1
-    ("+3V3", "F", 0.5, [(8, 3), (7, 3), (7, 12)]),                       # past R2 and R3 to J3 VIN
-    ("+3V3", "B", 0.5, [(0, 6), (1, 6), (1, 9), (7, 9)]),                # J4 + on the back
+    ("+3V3", "F", 0.5, [(8, 3), (7, 3), (7, 9)]),                        # to R2
+    ("+3V3", "B", 0.5, [(0, 6), (1, 6), (1, 9), (7, 9)]),                # J4 +, R3, R5 on the back
+    ("SENSOR_3V3", "F", 0.5, [(6, 10), (7, 10), (7, 12)]),               # R5 to R4 and J3 VIN
     ("SDA", "F", 0.3, [(2, 7), (2, 11), (6, 11), (6, 12)]),
-    ("SDA", "F", 0.3, [(3, 10), (3, 11)]),                                # R3
+    ("SDA", "F", 0.3, [(5, 10), (5, 11)]),                                # R3
     ("SCL", "F", 0.3, [(8, 7), (8, 12)]),
 ]
 # Areas the enclosure's wall-mounted parts reach over (hardware/enclosure/README.md): no parts there.
 # The knob's breakout sits in front of the board's front edge (enclosure v10), so it needs none.
 KEEP_OUT = [("RJ12 keystone above", g(12.4, 7.6), (55.3, g(0, 13.6)[1])),   # stops short of H4
             # probe jack, Tensility 54-00082 (TRRS) in the left wall, axis 7.5 mm from the front
-            # edge: 17 mm inside the wall (11 mm over the board), 9 mm across, plus a margin.
+            # edge: 17 mm inside the wall (11 mm over the board), 9 mm across, then its solder tabs
+            # and wires to 15 mm in, 1.9 mm above the board; plus a margin, to 15.5 mm.
             # Two rectangles, to leave out mounting hole H3.
-            ("probe jack", (0.0, 27.0), (12.0, 35.3)),
-            ("probe jack", (4.7, 35.3), (12.0, 38.0))]
+            ("probe jack", (0.0, 27.0), (15.5, 35.3)),
+            ("probe jack", (4.7, 35.3), (15.5, 38.0))]
 
 
 def read_netlist(path):
@@ -652,8 +693,14 @@ def build_pcb(netlist):
 
     # Silkscreen: 1.0 mm text, 0.15 mm lines (the usual board-maker minimum)
     for fp in board.GetFootprints():          # resistor values next to their references
-        if fp.GetReference() in ("R1", "R2", "R3"):
+        if fp.GetReference() in ("R1", "R2"):
             fp.Value().SetLayer(pcbnew.F_SilkS)
+        if fp.GetReference() in ("R3", "R4", "R5"):   # standing: references in the row below,
+            c = {"R3": 5, "R5": 6, "R4": 7}[fp.GetReference()]     # values in a list beside them
+            fp.Reference().SetPosition(P(*g(c, 11)))
+            fp.Reference().SetTextAngleDegrees(0)
+            fp.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+            fp.Reference().SetTextThickness(mm(0.12))
     for lbl, r in (("CLK", 3), ("DT", 4), ("SW", 5), ("+", 6), ("GND", 7)):
         text(lbl, g(0, r)[0] - 1.8, g(0, r)[1], just=1)          # between the header and the left edge
     for lbl, c in (("GND", 5), ("SDA", 6), ("VIN", 7), ("SCL", 8)):
@@ -666,6 +713,8 @@ def build_pcb(netlist):
     for lbl, c in (("E", 15), ("B", 16), ("C", 17)):              # BC547, flat face to the USB edge
         text(lbl, g(c, 6)[0], g(c, 6)[1] - 2.7)
     text("KNOB", g(0, 2)[0] - 0.5, g(0, 2)[1] - 0.3)
+    for k, s in enumerate(("R3 4k7", "R4 4k7", "R5 47")):   # standing resistors' values
+        text(s, 7.3, g(0, 9)[1] + 1.3 * k, 0.8, just=-1)
     text("SHT31-D", g(9, 12)[0] - 0.4, g(7, 12)[1] + 2.9, just=-1)
     text("USB-C", g(5, 0)[0], 1.2)
     text(f"Mean Well LED controller  XIAO ESP32-C3  rev {REV}", 30.0, 36.1, 1.0, pcbnew.B_SilkS)
@@ -679,7 +728,7 @@ def build_pcb(netlist):
 
 
 # ============================================================================ checks and exports
-PERFBOARD_NET = {"KA": "KNOB_A", "KB": "KNOB_B", "KSW": "KNOB_SW", "3V3": "+3V3"}
+PERFBOARD_NET = {"KA": "KNOB_A", "KB": "KNOB_B", "KSW": "KNOB_SW", "3V3": "+3V3", "SV": "SENSOR_3V3"}
 
 
 def check_perfboard():
@@ -757,6 +806,9 @@ def main():
     run("pcb", "drc", "--format", "json", "--severity-all", "--schematic-parity",
         "-o", tmp / "drc.json", pcb)
     drc = report("drc", tmp / "drc.json")
+    print(f"ERC: {len(erc)} violations, DRC: {len(drc)} violations")
+    if erc or drc:
+        sys.exit("not exported: fix the ERC / DRC findings first (fab/ and the STEP model are unchanged)")
 
     fab = OUT / "fab"
     shutil.rmtree(fab, ignore_errors=True)
@@ -779,10 +831,7 @@ def main():
                        ("3d", ["--rotate", "-45,0,25", "--perspective", "--zoom", "0.9"])):
         run("pcb", "render", *opts, "--quality", "high", "--width", "1600", "--height", "1100",
             "--background", "opaque", "-o", OUT / f"render_{name}.png", pcb, env=env)
-    print(f"ERC: {len(erc)} violations, DRC: {len(drc)} violations")
     print("written to", OUT)
-    if erc or drc:
-        sys.exit(1)
 
 
 if __name__ == "__main__":

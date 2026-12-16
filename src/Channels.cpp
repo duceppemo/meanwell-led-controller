@@ -10,7 +10,7 @@ static uint32_t s_maxDuty = 4095;
 struct HwSig {
   uint32_t freq; uint8_t bits, num;
   int8_t pin[MAX_CHANNELS]; bool en[MAX_CHANNELS], inv[MAX_CHANNELS];
-  int8_t relay, oneWire, knobA, knobB, knobBtn;
+  int8_t relay, oneWire, i2cSda, i2cScl, knobA, knobB, knobBtn;
 };
 static HwSig s_applied;
 static bool  s_haveApplied = false;
@@ -18,7 +18,7 @@ static HwSig currentSig() {
   HwSig s; memset(&s, 0, sizeof(s));
   s.freq = cfg.pwmFreq; s.bits = cfg.pwmBits; s.num = cfg.numChannels;
   for (uint8_t i = 0; i < MAX_CHANNELS; i++) { s.pin[i] = cfg.ch[i].pin; s.en[i] = cfg.ch[i].enabled; s.inv[i] = cfg.ch[i].invert; }
-  s.relay = cfg.relayPin; s.oneWire = cfg.oneWirePin; s.knobA = cfg.knobA; s.knobB = cfg.knobB; s.knobBtn = cfg.knobBtn;
+  s.relay = cfg.relayPin; s.oneWire = cfg.oneWirePin; s.i2cSda = cfg.i2cSda; s.i2cScl = cfg.i2cScl; s.knobA = cfg.knobA; s.knobB = cfg.knobB; s.knobBtn = cfg.knobBtn;
   return s;
 }
 
@@ -33,6 +33,7 @@ static void detachAll() {
 // floating GPIO means the transistor is off and the driver runs at 100 %.
 static bool pinReserved(int8_t pin) {
   if (pin == cfg.relayPin || pin == cfg.oneWirePin || pin == PIN_BUTTON || pin == PIN_STATUS_LED) return true;
+  if (pin == cfg.i2cSda || pin == cfg.i2cScl) return true;   // driving them would stop the I2C bus
   if (pin == cfg.knobA || pin == cfg.knobB || pin == cfg.knobBtn) return true;
   for (uint8_t i = 0; i < MAX_CHANNELS; i++) if (s_attachedPin[i] == pin) return true;
   return false;

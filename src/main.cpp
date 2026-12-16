@@ -44,6 +44,9 @@ static void ledLoop() {
   else if (!wifiConnected()) on = (t % 1000) < 500;
   else                       on = (t % 3000) < 40;
   if (s_pressedAt) on = ((t - s_pressedAt) % 200) < 100;   // feedback while the button is held
+#ifdef STATUS_LED_ACTIVE_LOW
+  on = !on;
+#endif
   digitalWrite(PIN_STATUS_LED, on ? HIGH : LOW);
 #elif defined(STATUS_RGB) && defined(RGB_BUILTIN)
   static bool last = false;

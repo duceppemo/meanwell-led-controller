@@ -14,7 +14,8 @@ panel can drive every controller on the network.
   3 tries; it stops at the first cross nobody taps), then Wi-Fi setup. Wi-Fi and the setup
   network keep running during calibration, so a faulty touch panel cannot stop them.
 - **Wi-Fi setup:** with no saved network the panel opens an access point named
-  `LEDpanel-xxxx`, protected by an 8-digit password shown on the screen. Join it with a
+  `LEDpanel-xxxx`, protected by a 10-character password shown on the screen (lower-case
+  letters and digits, without look-alikes such as 0/o or 1/l). Join it with a
   phone; the setup page opens (or browse to `http://192.168.4.1`), pick the network, enter
   the password, save. Later, hold **BOOT** for 5 s or tap *Settings → Wi-Fi setup* twice.
   *Cancel* (or 10 min without anyone connected, 30 min at most) goes back to the saved network.
@@ -73,7 +74,8 @@ pio run -e cyd-ota -t upload --upload-port <panel IP>
 **Optional update password.** With none set (the default), anyone on the network can
 update the panel. To require one, set it on the panel's Wi-Fi setup page (*Update
 password*), or over USB on its serial console with `otapass <password>` (`otapass` alone
-removes it). Then put the same password in the `PANEL_OTA_PASS` environment variable
+removes it). The panel restarts after a change, because the update service only reads the
+password when it starts. Then put the same password in the `PANEL_OTA_PASS` environment variable
 before uploading, for example in PowerShell:
 
 ```powershell
@@ -88,7 +90,10 @@ controllers.
 (`src/Shot.cpp`). It reads the screen back from its controller chip and serves it at
 `http://<panel IP>:8080/screen.bmp`, and `/tap?x=&y=` presses the screen at a point
 (320 × 240 coordinates). It shows `HomeWiFi` and `192.168.1.50` instead of the real
-network name and IP. That server has no password, so flash `cyd-ota` back afterwards.
+network name and IP, made-up `192.168.1.x` addresses for the controllers, and `xxxx` in
+place of the board IDs in `LEDpanel-xxxx` and `ledctrl-xxxx`. A small red corner at the top
+right of every screen marks this build: its server has no password, so flash `cyd-ota`
+back afterwards.
 
 ## Code
 
@@ -101,11 +106,18 @@ network name and IP. That server has no password, so flash `cyd-ota` back afterw
 | `src/main.cpp` | setup, loop, BOOT button, serial console (`cal`, `wifi`, `lcd`, `otapass`) |
 | `src/Shot.cpp` | screenshot server, only in the `cyd-shot-ota` build |
 
-API use: `GET /api/status` every 1.5 s for the shown controller, and one of the others
-every 5 s; `POST /api/mode` (channel drags at most 4 per second) and `POST /api/master`
-(on release) with JSON bodies and an `X-Requested-With` header, always addressed by IP.
-Each command carries the controller it was meant for, so switching controllers never
-redirects it.
+API use: `GET /api/status` every 1.5 s for the shown controller, and the others every 5 s
+each (one that does not answer is asked less and less often, down to once a minute);
+`GET /api/config` for the shown controller once a minute (5 s after a failed read), for
+its knob *Back to Auto after* time (`knob.timeoutMin`) and its `units`; `POST /api/mode`
+(channel drags at most 4 per second) and `POST /api/master` (on release) with JSON bodies
+and an `X-Requested-With` header, always addressed by IP. Each controller has its own
+command slot, so switching controllers never redirects or drops a command. Manual waits
+until that controller's `/api/config` has been read, so it always carries the right
+auto-return time; it is dropped after 8 s if the settings cannot be read. Controllers are
+told apart by hostname: when the router gives one controller's address to another, the
+panel keeps them apart. Discovery runs in the background, so a search never delays a tap,
+and devices that answer but are not controllers are not asked again for an hour.
 
 Updates over Wi-Fi have no password unless one is set (see *Optional update password*
 above); without one, keep the panel on a trusted network.

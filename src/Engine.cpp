@@ -30,7 +30,6 @@ static bool     s_hadTemp = false;          // a temperature has been read since
 static float    s_lastThermal = 1;
 static uint32_t s_relayOffAt = 0;
 
-Mode engineMode() { return s_mode; }
 bool engineRelayOn() { return s_relayOn; }
 
 static void relayWrite(bool on) {
@@ -87,12 +86,11 @@ void engineKnobTurn(float deltaPct) {
     float scale = (cfg.master / 100.0f) * s_accl * (s_mode == MODE_OFF ? 1.0f : s_thermal);
     for (uint8_t i = 0; i < MAX_CHANNELS; i++)
       seen[i] = scale > 0.01f ? constrain(s_output[i] / scale, 0.0f, 100.0f) : s_base[i];
-    const float* src = seen;
     float mx = 0;
-    for (uint8_t i = 0; i < cfg.numChannels; i++) if (cfg.ch[i].enabled) mx = max(mx, src[i]);
+    for (uint8_t i = 0; i < cfg.numChannels; i++) if (cfg.ch[i].enabled) mx = max(mx, seen[i]);
     for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
       bool on = i < cfg.numChannels && cfg.ch[i].enabled;
-      s_knobRatio[i] = !on ? 0.0f : (mx > 0.01f ? src[i] / mx : 1.0f);
+      s_knobRatio[i] = !on ? 0.0f : (mx > 0.01f ? seen[i] / mx : 1.0f);
     }
     s_knobLevel = mx;
   }
@@ -108,7 +106,7 @@ void engineKnobPress() {
 
 void engineStartPreview(uint16_t seconds) {
   s_previewStart = millis(); s_previewLen = max<uint32_t>(seconds, 10) * 1000UL;
-  s_mode = MODE_PREVIEW; s_modeEnd = 0;
+  s_mode = MODE_PREVIEW; s_modeEnd = 0; s_knob = false;
 }
 
 void engineTriggerStorm(uint16_t seconds) { s_lightning.start(seconds); }
@@ -119,7 +117,7 @@ void engineStopStorm() { s_lightning.stop(); }
 // the sensor never sends a hot fixture back to full power. Without any reading since
 // boot there is no thermal control at all.
 static float thermalFactor() {
-  float t = sensorTemperature();
+  float t = sensorProtectionTemperature();
   if (isnan(t)) return s_hadTemp ? (s_shutdown ? 0.0f : s_lastThermal) : 1.0f;
   s_hadTemp = true;
   if (t >= cfg.tempShutdown) s_shutdown = true;
@@ -133,9 +131,18 @@ static float thermalFactor() {
   return f;
 }
 
+// A start stamped before the clock was set (first boot without NTP) holds a time near
+// 1970: it would count as years ago and skip acclimation. Hold the start level until the
+// clock is known, then restart the count from that moment.
+static const uint32_t EPOCH_VALID = 1600000000UL;   // 2020-09: anything earlier is uptime
 static float acclFactor() {
-  if (!cfg.acclEnabled || cfg.acclDays == 0) return 1.0f;
+  if (!cfg.acclEnabled) return 1.0f;
   time_t now = timeNow();
+  if (cfg.acclStartEpoch < EPOCH_VALID) {
+    if (!timeKnown() || (uint32_t)now < EPOCH_VALID) return cfg.acclStart / 100.0f;
+    cfg.acclStartEpoch = (uint32_t)now;
+    configSave();                         // once: the start must survive a reboot
+  }
   float days = ((float)now - (float)cfg.acclStartEpoch) / 86400.0f;
   float p = constrain(days / (float)cfg.acclDays, 0.0f, 1.0f);
   return cfg.acclStart / 100.0f + (1.0f - cfg.acclStart / 100.0f) * p;
@@ -148,7 +155,7 @@ void engineLoop() {
   float dt = (now - s_lastTick) / 1000.0f;
   s_lastTick = now;
 
-  if (s_modeEnd && (int32_t)(now - s_modeEnd) >= 0) { s_mode = MODE_AUTO; s_modeEnd = 0; }
+  if (s_modeEnd && (int32_t)(now - s_modeEnd) >= 0) { s_mode = MODE_AUTO; s_modeEnd = 0; s_knob = false; }
   if (s_mode == MODE_PREVIEW && now - s_previewStart >= s_previewLen) s_mode = MODE_AUTO;
 
   s_thermal = thermalFactor();
@@ -187,17 +194,19 @@ void engineLoop() {
     s_base[i] = lvl;
     lvl *= (cfg.master / 100.0f) * s_accl;
     if (s_mode != MODE_OFF) lvl *= s_thermal;
-    if (s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown) lvl = 100.0f * s_thermal;   // derating applies to flashes too
     s_target[i] = constrain(lvl, 0.0f, 100.0f);
 
-    // slew limit (bypassed for lightning, preview, thermal shutdown and the knob, which
-    // must answer each click at once to feel connected to the light)
+    // slew limit (bypassed for preview, thermal shutdown and the knob, which must answer
+    // each click at once to feel connected to the light)
     float step = cfg.slewPctPerSec * dt;
-    bool instant = s_flash || s_mode == MODE_PREVIEW || s_shutdown || (s_mode == MODE_MANUAL && s_knob);
+    bool instant = s_mode == MODE_PREVIEW || s_shutdown || (s_mode == MODE_MANUAL && s_knob);
     if (instant || fabsf(s_target[i] - s_output[i]) <= step) s_output[i] = s_target[i];
     else s_output[i] += (s_target[i] > s_output[i]) ? step : -step;
-    channelWrite(i, s_output[i]);
-    if (c.enabled && (s_output[i] > 0.0f || s_target[i] > 0.0f)) anyOn = true;
+    // A lightning pulse only overrides what is written to the driver: the slewed level
+    // stays where it was, so the light drops straight back when the pulse ends.
+    bool flash = s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown;
+    channelWrite(i, flash ? 100.0f * s_thermal : s_output[i]);   // derating applies to flashes too
+    if (c.enabled && (flash || s_output[i] > 0.0f || s_target[i] > 0.0f)) anyOn = true;
   }
   relayLoop(now, anyOn);
 }

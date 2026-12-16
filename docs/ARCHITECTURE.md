@@ -12,6 +12,9 @@
   reboot). BLE provisioning queues its Wi-Fi request the same way. The exceptions are the
   OTA upload, which writes flash from the web task as the data arrives, and
   `/api/time`, which stores the epoch in NVS directly.
+- **A bad update rolls back.** A newly flashed firmware image is only marked valid after it
+  has run for about 60 s with the station connected or the setup AP up. If it crashes or
+  reboots before that, the bootloader goes back to the previous image.
 - **One lock for shared state.** A recursive mutex (`stateLock()` / `StateGuard`) is held
   by the web middleware around every request, by `engineLoop()`, by `webLoop()` and by the
   knob's calls into the engine, so a handler never changes `cfg` or `profiles` while the
@@ -76,8 +79,8 @@ relay = any output > 0 (off after delay)
 | Engine | `src/Engine.*` | Mode state machine (auto, manual, off, preview, timed return to auto), combines all inputs, slew limiter, thermal latch, relay, status JSON. |
 | Channels | `src/Channels.*` | LEDC attach/detach, logical % → driver % mapping, inversion, parking of unused pins. |
 | TimeKeeper | `src/TimeKeeper.*` | SNTP with TZ, epoch persisted to NVS every 5 min, manual set from browser, synced / approximate / unknown flags. |
-| Sensors | `src/Sensors.*` | Non-blocking DS18B20 polling; externally posted temperature and humidity with a 10 min staleness window. |
-| WifiManager | `src/WifiManager.*` | Station with 20 s timeout → AP `LEDctrl-xxxx` (`xxxx` = `deviceId()`) with captive DNS; retries station every 2 min; closes AP 3 min after station is up; mDNS and ArduinoOTA once connected. |
+| Sensors | `src/Sensors.*` | SHT31-D on I2C (0x44 or 0x45, read every 10 s), non-blocking DS18B20 polling, and externally posted temperature and humidity with a 10 min staleness window. The reported temperature is the SHT31-D's, else the DS18B20's, else the posted one; thermal protection uses the hottest valid, fresh reading of the three. A DS18B20 reading of exactly 85 °C (its power-on value) is discarded. |
+| WifiManager | `src/WifiManager.*` | Station with 20 s timeout → AP `LEDctrl-xxxx` (`xxxx` = `deviceId()`) with captive DNS; retries station every 2 min; closes the AP 3 min after it started and at least 30 s after the station connected, or 60 s after connecting when new Wi-Fi details were just saved in the portal (`POST /api/wifi/apclose` closes it at once); mDNS and ArduinoOTA once connected. |
 | WebUi | `src/WebUi.*` | ESPAsyncWebServer: static files from `/www`, JSON API, captive-portal probes, OTA upload, deferred action queue. |
 | Knob | `src/Knob.*` | Optional rotary encoder: sampled every 0.5 ms by an `esp_timer`, debounced, one click counted per rest position reached, direction-aware acceleration, debounced push switch. Knob changes bypass the slew limit. Calls `engineKnobTurn()` / `engineKnobPress()`. |
 | BleProv | `src/BleProv.*` | NimBLE service 0xFFF0: write SSID / password / connect, notify Wi-Fi status. Compiled only in `esp32dev-ble`. |

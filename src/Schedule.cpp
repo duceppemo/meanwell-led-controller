@@ -115,6 +115,7 @@ void profilesFromJson(JsonObjectConst o) {
       profileFromJson(j, profiles.p[p]);
       p++;
     }
+    if (p == 0) { log_w("empty profile list, using the default profiles"); profilesDefaults(); return; }
     profiles.count = p;
   }
   profiles.active = constrain((int)(o["active"] | (int)profiles.active), 0, max(0, profiles.count - 1));

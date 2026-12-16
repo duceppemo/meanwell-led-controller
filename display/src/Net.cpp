@@ -9,20 +9,22 @@
 #include <Preferences.h>
 #include <esp_mac.h>
 #include <esp_random.h>
+#include <mdns.h>
 
 // Shared between the worker task (HTTP) and loop() (UI, Wi-Fi, portal, OTA): s_ctrl,
-// s_count, s_selIp, s_pend and s_saveDue, always under s_lock. No HTTP and no NVS write
-// happens while the lock is held.
+// s_count, s_selId, s_pend, s_nextId and s_saveDue, always under s_lock. No HTTP and no
+// NVS write happens while the lock is held.
 static SemaphoreHandle_t s_lock = nullptr;
 struct Guard { Guard() { xSemaphoreTake(s_lock, portMAX_DELAY); } ~Guard() { xSemaphoreGive(s_lock); } };
 
 static Controller s_ctrl[MAX_CTRL];
 static int s_count = 0;
-static IPAddress s_selIp;                     // selection is kept by IP across re-sorts
+static uint16_t s_selId = 0;                  // the selection follows the controller, not its IP
+static uint16_t s_nextId = 1;
 static bool s_saveDue = false;                // known list / selection changed: worker writes NVS
 static uint32_t s_version = 1;                // atomic access only
 static volatile NetState s_state = NetState::Connecting;
-static volatile bool s_mdnsReady = false, s_rescan = true, s_otaActive = false;
+static volatile bool s_mdnsReady = false, s_rescan = true, s_clearSkips = false, s_otaActive = false;
 static String s_ssid, s_pass, s_name, s_host, s_portalPass;
 static String s_otaPass;   // optional password for updates over Wi-Fi (empty = none)
 static bool s_otaStarted = false;
@@ -31,11 +33,21 @@ static void (*s_otaStart)() = nullptr;
 static void (*s_otaProgress)(unsigned, unsigned) = nullptr;
 static void (*s_otaError)() = nullptr;
 
-// pending commands, one slot per endpoint, each with its own target controller
-static struct {
-  bool mode; char modeBody[240]; IPAddress modeTarget;
-  bool master; float masterPct; IPAddress masterTarget;
-} s_pend;
+// Pending commands: one slot per controller, so a command for one controller is never
+// replaced by one for another. Within a slot the newest mode and master replace older ones.
+struct Pend {
+  uint16_t id = 0;
+  bool mode = false, manual = false, master = false;
+  char modeName[8] = "";
+  uint32_t timeoutS = 0;              // Off / pause only; Manual takes the controller's knob timeout
+  float levels[MAX_CH] = {};
+  uint8_t n = 0;
+  float masterPct = 0;
+  uint32_t at = 0;                    // when the newest command was queued
+};
+static const int MAX_PEND = 4;
+static Pend s_pend[MAX_PEND];
+static int s_pendNext = 0;
 
 static WebServer* s_web = nullptr;
 static DNSServer* s_dns = nullptr;
@@ -43,27 +55,65 @@ static String s_scanOptions;
 
 static void bump() { __atomic_fetch_add(&s_version, 1, __ATOMIC_RELAXED); }
 
+// ---------------------------------------------------------------- labels
+#ifdef PANEL_SCREENSHOT
+// keep board IDs (the last bytes of their MAC address) and the home network's addresses out
+// of the pictures
+static void maskId(char* s) {
+  for (const char* pre : { "ledctrl-", "ledpanel-" }) {
+    size_t k = strlen(pre);
+    if (!strncasecmp(s, pre, k) && s[k]) { for (char* p = s + k; *p; p++) *p = 'x'; return; }
+  }
+}
+static String ipText(IPAddress ip) { return "192.168.1." + String(51 + ip[3] % 40); }   // placeholder
+#else
+static void maskId(char*) {}
+static String ipText(IPAddress ip) { return ip.toString(); }
+#endif
+
 void ctrlLabel(const Controller& c, char* out, size_t n) {
-  if (c.st.valid && c.st.name[0] && strcmp(c.st.name, "LED Controller") != 0) strlcpy(out, c.st.name, n);
-  else if (c.st.hostname[0]) strlcpy(out, c.st.hostname, n);
-  else strlcpy(out, c.ip.toString().c_str(), n);
+  if (c.st.valid && c.st.name[0] && strcmp(c.st.name, "LED Controller") != 0) { strlcpy(out, c.st.name, n); return; }
+  if (c.st.hostname[0]) strlcpy(out, c.st.hostname, n);
+  else strlcpy(out, ipText(c.ip).c_str(), n);
+  maskId(out);
+}
+
+void ctrlAddress(const Controller& c, char* out, size_t n) {
+  if (c.ip != IPAddress()) strlcpy(out, ipText(c.ip).c_str(), n);
+  else { strlcpy(out, c.st.hostname[0] ? c.st.hostname : "?", n); maskId(out); }
 }
 
 // ---------------------------------------------------------------- list helpers (lock held)
 static int findIp(IPAddress ip) {
+  if (ip == IPAddress()) return -1;
   for (int i = 0; i < s_count; i++) if (s_ctrl[i].ip == ip) return i;
   return -1;
 }
 
+static int findId(uint16_t id) {
+  if (!id) return -1;
+  for (int i = 0; i < s_count; i++) if (s_ctrl[i].id == id) return i;
+  return -1;
+}
+
+static int addEntry(IPAddress ip) {   // room must have been made
+  int i = s_count++;
+  s_ctrl[i] = Controller();
+  s_ctrl[i].id = s_nextId++; if (!s_nextId) s_nextId = 1;
+  s_ctrl[i].ip = ip;
+  return i;
+}
+
 static void removeAt(int i) {
+  for (auto& p : s_pend) if (p.id == s_ctrl[i].id) p = Pend();
   for (int j = i; j + 1 < s_count; j++) s_ctrl[j] = s_ctrl[j + 1];
   s_count--;
   s_ctrl[s_count] = Controller();
-  if (findIp(s_selIp) < 0) s_selIp = s_count ? s_ctrl[0].ip : IPAddress();
+  if (findId(s_selId) < 0) s_selId = s_count ? s_ctrl[0].id : 0;
   s_saveDue = true;
 }
 
-static void sortList() {   // by label, so the order on screen is stable; selection follows the IP
+static void sortList() {   // by label, so the order on screen is stable; the selection follows the id
   char a[40], b[40];
   for (int i = 1; i < s_count; i++) {
     Controller k = s_ctrl[i]; int j = i - 1;
@@ -89,7 +139,8 @@ static void flushSave() {
       known += s_ctrl[i].ip.toString();
       if (s_ctrl[i].st.hostname[0]) { known += '='; known += s_ctrl[i].st.hostname; }
     }
-    sel = s_selIp.toString();
+    int s = findId(s_selId);   // by hostname when known, so it survives an IP change
+    if (s >= 0) sel = s_ctrl[s].st.hostname[0] ? String(s_ctrl[s].st.hostname) : s_ctrl[s].ip.toString();
   }
   Preferences p; p.begin("panel", false);
   p.putString("known", known);
@@ -98,13 +149,44 @@ static void flushSave() {
 }
 
 // ---------------------------------------------------------------- HTTP
+// Collects a response body up to a hard limit, whether or not the server sent its length
+// (HTTPClient's writeToStream also undoes chunked encoding).
+class CapSink : public Stream {
+ public:
+  CapSink(String& s, size_t cap) : s_(s), cap_(cap) {}
+  size_t write(uint8_t b) override { return write(&b, 1); }
+  size_t write(const uint8_t* b, size_t n) override {
+    if (s_.length() + n > cap_) { over = true; return 0; }
+    s_.concat((const char*)b, n);
+    return n;
+  }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+  bool over = false;
+ private:
+  String& s_;
+  size_t cap_;
+};
+
+static const size_t MAX_BODY = 16384;   // far bigger than a controller's status or config
+
 static int httpGet(IPAddress ip, const char* path, String& out) {   // HTTP code, or < 0
   WiFiClient client; HTTPClient h;
   h.setConnectTimeout(1500); h.setTimeout(2500);
   if (!h.begin(client, "http://" + ip.toString() + path)) return -1;
   int code = h.GET();
-  if (code == 200 && h.getSize() > 16384) code = -2;   // far bigger than a controller's status
-  if (code == 200) out = h.getString();
+  out = "";
+  if (code == 200) {
+    int size = h.getSize();
+    if (size > (int)MAX_BODY) code = 413;                // answered, but not like a controller
+    else {
+      out.reserve(size > 0 ? size : 1024);
+      CapSink sink(out, MAX_BODY);
+      if (h.writeToStream(&sink) < 0) { code = sink.over ? 413 : -3; out = ""; }
+    }
+  }
   h.end();
   return code;
 }
@@ -124,26 +206,31 @@ static bool httpPost(IPAddress ip, const char* path, const char* body) {
 // The controller's knob "Back to Auto after" setting, which the panel's Manual follows too,
 // so a level set on the panel returns to the schedule just like one set with the knob, and
 // its display units (12 / 24 h clock, °C / °F).
-static void readConfig(IPAddress ip) {
+static void readConfig(uint16_t id) {
+  IPAddress ip;
+  { Guard g; int i = findId(id); if (i < 0 || s_ctrl[i].ip == IPAddress()) return; ip = s_ctrl[i].ip; }
   String body;
   int code = httpGet(ip, "/api/config", body);
   JsonDocument filter; filter["knob"]["timeoutMin"] = true; filter["units"] = true;
   JsonDocument d;
   bool ok = code == 200 && !deserializeJson(d, body, DeserializationOption::Filter(filter));
   Guard g;
-  int i = findIp(ip);
-  if (i < 0) return;
-  s_ctrl[i].cfgAtMs = millis() | 1;   // retried in 60 s even when it failed
-  if (!ok) return;
+  int i = findId(id);
+  if (i < 0 || s_ctrl[i].ip != ip) return;
+  s_ctrl[i].cfgAtMs = millis() | 1;   // again in 60 s, or in 5 s after a failure
+  if (!ok) { Serial.printf("config of %s not read (%d)\n", ip.toString().c_str(), code); return; }
+  s_ctrl[i].cfgOk = true;
   s_ctrl[i].autoReturnMin = constrain((int)(d["knob"]["timeoutMin"] | 0), 0, 1440);
   s_ctrl[i].clock12 = !strcmp(d["units"]["clock"] | "24h", "12h");
   s_ctrl[i].tempF = !strcmp(d["units"]["temp"] | "C", "F");
+  bump();
 }
 
 static bool parseStatus(const String& body, CtrlStatus& st) {
   JsonDocument filter;
   filter["name"] = true; filter["master"] = true;
-  filter["time"]["now"] = true; filter["sensors"]["temp"] = true; filter["sensors"]["hum"] = true; filter["wifi"]["hostname"] = true;
+  filter["time"]["now"] = true; filter["time"]["known"] = true;
+  filter["sensors"]["temp"] = true; filter["sensors"]["hum"] = true; filter["wifi"]["hostname"] = true;
   JsonObject e = filter["engine"].to<JsonObject>();
   e["mode"] = true; e["manualSource"] = true; e["modeTimeoutS"] = true; e["profile"] = true;
   e["shutdown"] = true; e["thermal"] = true;
@@ -163,6 +250,7 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
   strlcpy(st.source, eng["manualSource"] | "", sizeof(st.source));
   strlcpy(st.profile, eng["profile"] | "", sizeof(st.profile));
   strlcpy(st.clock, d["time"]["now"] | "", sizeof(st.clock));
+  st.timeKnown = d["time"]["known"] | true;   // controllers that do not send it had a set clock
   st.hasTemp = d["sensors"]["temp"].is<float>();
   st.temp = d["sensors"]["temp"] | 0.0f;
   st.hasHum = d["sensors"]["hum"].is<float>();
@@ -185,27 +273,41 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
   return true;
 }
 
-// Poll one controller. 1 = answered as a controller, 0 = answered but is not one,
+// Poll one address. 1 = answered as a controller, 0 = answered but is not one,
 // -1 = unreachable. With allowAdd a new controller joins the list.
 static int poll(IPAddress ip, bool allowAdd) {
   String body; CtrlStatus st;
   int code = httpGet(ip, "/api/status", body);
   bool ok = code == 200 && parseStatus(body, st);
+  int result = ok ? 1 : (code > 0 ? 0 : -1);
   Guard g;
   int i = findIp(ip);
   if (ok && st.hostname[0]) {
-    // the same controller under an older IP (DHCP gave it a new one): move that entry here.
+    // The router gave this address to a different controller: the entry that had it keeps
+    // its settings and loses the address until it is found again; this one is another
+    // controller, with its own entry and settings.
+    if (i >= 0 && s_ctrl[i].st.hostname[0] && strcasecmp(s_ctrl[i].st.hostname, st.hostname)) {
+      Serial.printf("%s is now %s, no longer %s\n", ip.toString().c_str(), st.hostname, s_ctrl[i].st.hostname);
+      s_ctrl[i].ip = IPAddress(); s_ctrl[i].online = false; s_ctrl[i].failures = 2;
+      s_saveDue = true;
+      i = -1;
+      allowAdd = true;   // the controller that answered is known to be one: list it at once
+    }
+    // The same controller under an older address (or one it lost): move that entry here.
     // Only an entry that stopped answering, so two boards sharing a hostname both stay.
     for (int j = 0; j < s_count; j++) {
-      if (j == i || s_ctrl[j].online || !s_ctrl[j].st.hostname[0] || strcmp(s_ctrl[j].st.hostname, st.hostname)) continue;
-      if (s_selIp == s_ctrl[j].ip) s_selIp = ip;
+      if (j == i || strcasecmp(s_ctrl[j].st.hostname, st.hostname)) continue;
+      if (s_ctrl[j].online && s_ctrl[j].ip != IPAddress()) continue;
       if (i < 0) { s_ctrl[j].ip = ip; i = j; s_saveDue = true; }
-      else { removeAt(j); i = findIp(ip); }
+      else {   // an entry for this address exists too (e.g. remembered without a hostname)
+        if (s_selId == s_ctrl[j].id) s_selId = s_ctrl[i].id;
+        removeAt(j); i = findIp(ip);
+      }
       break;
     }
   }
   if (i < 0) {
-    if (!ok || !allowAdd) return ok ? 1 : (code > 0 ? 0 : -1);
+    if (!ok || !allowAdd) { bump(); return result; }
     if (s_count >= MAX_CTRL) {   // full: make room by dropping the longest-silent offline entry
       int old = -1;
       for (int j = 0; j < s_count; j++)
@@ -213,89 +315,206 @@ static int poll(IPAddress ip, bool allowAdd) {
       if (old < 0) { Serial.printf("controller list full, %s not added\n", ip.toString().c_str()); return 1; }
       removeAt(old);
     }
-    i = s_count++;
-    s_ctrl[i] = Controller();
-    s_ctrl[i].ip = ip;
-    if (s_selIp == IPAddress()) s_selIp = ip;
+    i = addEntry(ip);
+    if (!s_selId) s_selId = s_ctrl[i].id;
     s_saveDue = true;
   }
   Controller& c = s_ctrl[i];
   char before[40], after[40];
   ctrlLabel(c, before, sizeof(before));
   if (ok && strcmp(c.st.hostname, st.hostname)) s_saveDue = true;   // learnt (or changed) hostname
+  c.lastTryMs = millis();
   if (ok) { c.st = st; c.online = true; c.failures = 0; c.lastOkMs = millis(); }
   else if (c.failures < 255 && ++c.failures >= 2) c.online = false;
   ctrlLabel(c, after, sizeof(after));
   if (strcmp(before, after)) sortList();   // a name arrived or changed
   bump();
-  return ok ? 1 : (code > 0 ? 0 : -1);
+  return result;
 }
 
-static bool sendPending() {
-  char body[240]; const char* path = nullptr; IPAddress target;
-  {
-    Guard g;
-    if (s_pend.mode) { strlcpy(body, s_pend.modeBody, sizeof(body)); target = s_pend.modeTarget; path = "/api/mode"; s_pend.mode = false; }
-    else if (s_pend.master) { snprintf(body, sizeof(body), "{\"master\":%.0f}", s_pend.masterPct); target = s_pend.masterTarget; path = "/api/master"; s_pend.master = false; }
+// ---------------------------------------------------------------- commands
+static Pend* pendFor(uint16_t id) {   // lock held
+  Pend* freeSlot = nullptr; Pend* oldest = nullptr;
+  for (auto& p : s_pend) {
+    bool busy = p.mode || p.master;
+    if (busy && p.id == id) { p.at = millis(); return &p; }
+    if (!busy && !freeSlot) freeSlot = &p;
+    if (busy && (!oldest || (int32_t)(p.at - oldest->at) < 0)) oldest = &p;
   }
-  if (!path) return false;
-  httpPost(target, path, body);
-  poll(target, false);
-  return true;
+  Pend* p = freeSlot ? freeSlot : oldest;   // four other controllers waiting: the oldest gives way
+  if (!freeSlot) Serial.println("command queue full: oldest command dropped");
+  *p = Pend(); p->id = id; p->at = millis();
+  return p;
+}
+
+static void modeBody(const Pend& p, uint32_t timeoutS, char* body, size_t n) {
+  int k;
+  if (p.manual) {
+    k = snprintf(body, n, "{\"mode\":\"manual\",\"timeoutS\":%lu,\"levels\":[", (unsigned long)timeoutS);
+    for (int i = 0; i < p.n && k < (int)n - 12; i++)
+      k += snprintf(body + k, n - k, "%s%.1f", i ? "," : "", constrain(p.levels[i], 0.0f, 100.0f));
+    snprintf(body + k, n - k, "]}");
+  } else if (timeoutS) snprintf(body, n, "{\"mode\":\"%s\",\"timeoutS\":%lu}", p.modeName, (unsigned long)timeoutS);
+  else snprintf(body, n, "{\"mode\":\"%s\"}", p.modeName);
+}
+
+// Send one pending command. Manual waits until the controller's knob timeout is known, so
+// it is never sent as "stay in Manual" by mistake; after 8 s without it the command is dropped.
+static bool sendPending() {
+  for (int attempt = 0; attempt < 2; attempt++) {
+    char body[240]; const char* path = nullptr; IPAddress ip; uint16_t cfgId = 0;
+    {
+      Guard g;
+      int k = -1;
+      for (int t = 0; t < MAX_PEND; t++) {
+        int j = (s_pendNext + t) % MAX_PEND;
+        if (s_pend[j].mode || s_pend[j].master) { k = j; break; }
+      }
+      if (k < 0) return false;
+      Pend& p = s_pend[k];
+      int i = findId(p.id);
+      if (i < 0 || s_ctrl[i].ip == IPAddress()) { p = Pend(); return true; }   // gone, or address unknown
+      const Controller& c = s_ctrl[i];
+      ip = c.ip;
+      if (p.mode && p.manual && !c.cfgOk) {
+        if ((int32_t)(millis() - p.at) > 8000) {
+          Serial.printf("Manual for %s not sent: its settings could not be read\n", ip.toString().c_str());
+          p.mode = false;
+          if (!p.master) s_pendNext = (k + 1) % MAX_PEND;
+          return true;
+        }
+        if (attempt == 0 && (!c.cfgAtMs || millis() - c.cfgAtMs > 2000)) cfgId = p.id;
+        else { s_pendNext = (k + 1) % MAX_PEND; return false; }   // others first, this one shortly
+      } else if (p.mode) {
+        modeBody(p, p.manual ? c.autoReturnMin * 60UL : p.timeoutS, body, sizeof(body));
+        path = "/api/mode"; p.mode = false;
+      } else {
+        snprintf(body, sizeof(body), "{\"master\":%.0f}", p.masterPct);
+        path = "/api/master"; p.master = false;
+      }
+      if (path && !p.mode && !p.master) s_pendNext = (k + 1) % MAX_PEND;
+    }
+    if (cfgId) { readConfig(cfgId); continue; }
+    httpPost(ip, path, body);
+    poll(ip, false);
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- discovery
+// Addresses that answered but are not controllers (or did not answer) are not probed again
+// for a while; "Search again" clears the list.
+struct Skip { IPAddress ip; uint32_t until; };
+static Skip s_skip[16];
+static bool skipped(IPAddress ip) {
+  for (auto& s : s_skip) if (s.ip == ip && (int32_t)(s.until - millis()) > 0) return true;
+  return false;
+}
+static void skip(IPAddress ip, uint32_t ms) {
+  Skip* slot = &s_skip[0];
+  for (auto& s : s_skip) {
+    if (s.ip == ip) { slot = &s; break; }
+    if ((int32_t)(s.until - slot->until) < 0) slot = &s;
+  }
+  slot->ip = ip; slot->until = millis() + ms;
 }
 
 static bool s_hitUnreachable = false;   // an mDNS hit did not answer: search again sooner
+static mdns_search_once_t* s_search = nullptr;
 
-static void discover() {
-  int n = MDNS.queryService("http", "tcp");
-  Serial.printf("mDNS: %d http services\n", n);
+static void startDiscovery() {
+  // asynchronous: the worker keeps sending commands and polling while mDNS waits for answers
+  s_search = mdns_query_async_new(nullptr, "_http", "_tcp", MDNS_TYPE_PTR, 3000, 20, nullptr);
+  if (!s_search) Serial.println("mDNS: query could not start");
+}
+
+static bool discoveryDone() {   // true once the search ended and its hits were probed
+  mdns_result_t* res = nullptr; uint8_t n = 0;
+  if (!mdns_query_async_get_results(s_search, 0, &res, &n)) return false;
+  mdns_query_async_delete(s_search); s_search = nullptr;
+  IPAddress hits[20]; int nh = 0;
+  for (mdns_result_t* r = res; r && nh < 20; r = r->next)
+    for (mdns_ip_addr_t* a = r->addr; a; a = a->next)
+      if (a->addr.type == ESP_IPADDR_TYPE_V4) { hits[nh++] = IPAddress(a->addr.u_addr.ip4.addr); break; }
+  mdns_query_results_free(res);
+  Serial.printf("mDNS: %d http services\n", nh);
   s_hitUnreachable = false;
-  for (int i = 0; i < n; i++) {
+  for (int i = 0; i < nh; i++) {
     sendPending();   // a tap must not wait for the whole search
-    IPAddress ip = MDNS.address(i);
-    if (ip == IPAddress() || ip == WiFi.localIP()) continue;
+    IPAddress ip = hits[i];
+    if (ip == IPAddress() || ip == WiFi.localIP() || skipped(ip)) continue;
     bool known; { Guard g; known = findIp(ip) >= 0; }
     if (known) continue;
     int r = poll(ip, true);
-    if (r < 0) s_hitUnreachable = true;
-    Serial.printf("  %s (%s): %s\n", MDNS.hostname(i).c_str(), ip.toString().c_str(),
-                  r > 0 ? "controller" : r == 0 ? "not a controller" : "no answer");
+    if (r == 0) skip(ip, 3600000);                                   // not a controller: 1 h
+    else if (r < 0) { skip(ip, 300000); s_hitUnreachable = true; }  // no answer: 5 min
+    Serial.printf("  %s: %s\n", ip.toString().c_str(), r > 0 ? "controller" : r == 0 ? "not a controller" : "no answer");
   }
   bump();
+  return true;
+}
+
+// how long an entry rests between polls: 5 s while it answers, then 10, 20, 40, 60 s
+static uint32_t pollGap(const Controller& c) {
+  if (c.online) return 5000;
+  int k = constrain((int)c.failures - 1, 0, 4);
+  return min<uint32_t>(60000, 5000UL << k);
 }
 
 static void worker(void*) {
-  uint32_t lastPoll = 0, lastOther = 0, lastDiscovery = 0;
+  uint32_t lastDiscovery = 0, lastOther = 0;
   int otherIdx = 0;
   for (;;) {
     if (s_state != NetState::Connected || !s_mdnsReady || s_otaActive) { vTaskDelay(pdMS_TO_TICKS(300)); continue; }
     flushSave();
+    if (s_clearSkips) { s_clearSkips = false; for (auto& s : s_skip) s = Skip(); }
     uint32_t now = millis();
-    int count; bool anyOffline = false; IPAddress sel;
-    { Guard g; count = s_count; sel = s_selIp; for (int i = 0; i < count; i++) if (!s_ctrl[i].online) anyOffline = true; }
+    int count, sel; bool anyOffline = false; IPAddress selIp; uint32_t selTry = 0; bool selOnline = false;
+    {
+      Guard g;
+      count = s_count; sel = findId(s_selId);
+      for (int i = 0; i < count; i++) if (!s_ctrl[i].online) anyOffline = true;
+      if (sel >= 0) { selIp = s_ctrl[sel].ip; selTry = s_ctrl[sel].lastTryMs; selOnline = s_ctrl[sel].online; }
+    }
 
     // search: often while nothing is found or something is missing, otherwise every 10 min
     uint32_t every = count == 0 ? 20000 : (anyOffline || s_hitUnreachable) ? 60000 : 600000;
-    if (s_rescan || lastDiscovery == 0 || now - lastDiscovery > every) {
-      s_rescan = false; lastDiscovery = millis();
-      discover();
-      continue;
+    if (!s_search && (s_rescan || lastDiscovery == 0 || now - lastDiscovery > every)) {
+      s_rescan = false; lastDiscovery = now;
+      startDiscovery();
     }
-    if (sendPending()) { lastPoll = millis(); continue; }
-    if (count && sel != IPAddress() && now - lastPoll > 1500) { poll(sel, false); lastPoll = millis(); continue; }
-    // the selected controller's auto-return time: at once after a selection, then every minute
+    if (s_search && discoveryDone()) { lastDiscovery = millis(); continue; }
+
+    if (sendPending()) continue;
+    // the shown controller: every 1.5 s, every 5 s while it does not answer
+    if (selIp != IPAddress() && now - selTry > (selOnline ? 1500u : 5000u)) { poll(selIp, false); continue; }
+    // the shown controller's auto-return time and units: at once after a selection, then every
+    // minute; 5 s after a failed read
     {
-      bool due = false;
-      { Guard g; int i = findIp(sel); due = i >= 0 && s_ctrl[i].online && (!s_ctrl[i].cfgAtMs || now - s_ctrl[i].cfgAtMs > 60000); }
-      if (due) { readConfig(sel); continue; }
+      uint16_t due = 0;
+      {
+        Guard g; int i = findId(s_selId);
+        if (i >= 0 && s_ctrl[i].online && (!s_ctrl[i].cfgAtMs || now - s_ctrl[i].cfgAtMs > (s_ctrl[i].cfgOk ? 60000u : 5000u)))
+          due = s_ctrl[i].id;
+      }
+      if (due) { readConfig(due); continue; }
     }
-    // the others, one per pass every 5 s, so a dead one never holds up the shown controller
-    if (count > 1 && now - lastOther > 5000) {
+    // the others, one at a time, at most one every 0.5 s; one that does not answer is asked
+    // less and less often, so it never holds up the shown controller
+    if (count > 1 && now - lastOther > 500) {
       IPAddress ip;
-      { Guard g; if (s_count > 1) { otherIdx = (otherIdx + 1) % s_count; if (s_ctrl[otherIdx].ip == sel) otherIdx = (otherIdx + 1) % s_count; ip = s_ctrl[otherIdx].ip; } }
-      if (ip != IPAddress() && ip != sel) poll(ip, false);
+      {
+        Guard g;
+        for (int t = 1; t <= s_count; t++) {
+          int j = (otherIdx + t) % s_count;
+          const Controller& c = s_ctrl[j];
+          if (c.id == s_selId || c.ip == IPAddress() || now - c.lastTryMs < pollGap(c)) continue;
+          otherIdx = j; ip = c.ip; break;
+        }
+      }
       lastOther = millis();
-      continue;
+      if (ip != IPAddress()) { poll(ip, false); continue; }
     }
     vTaskDelay(pdMS_TO_TICKS(30));
   }
@@ -359,15 +578,19 @@ static void handleSave() {
 void netStartPortal() {
   if (s_state == NetState::Portal) return;
   s_state = NetState::Portal; s_portalAt = millis();
-  { Guard g; s_pend.mode = s_pend.master = false; }
-  // an access point with a password shown on the panel's screen, so nobody nearby can
-  // slip in other Wi-Fi details while it is open
-  char pw[9]; snprintf(pw, sizeof(pw), "%08lu", (unsigned long)(esp_random() % 100000000UL));
-  s_portalPass = pw;
-  bump();
+  { Guard g; for (auto& p : s_pend) p = Pend(); }
   WiFi.setAutoReconnect(false);
   if (WiFi.getMode() != WIFI_MODE_NULL) WiFi.disconnect();
   WiFi.mode(WIFI_AP_STA);
+  // An access point with a password shown on the panel's screen, so nobody nearby can slip
+  // in other Wi-Fi details while it is open. Drawn only now: with the radio on, esp_random()
+  // is a true random source. 10 characters without look-alikes (no 0/o, 1/l/i).
+  static const char ALPHA[] = "abcdefghjkmnpqrstuvwxyz23456789";
+  char pw[11];
+  for (int i = 0; i < 10; i++) pw[i] = ALPHA[esp_random() % (sizeof(ALPHA) - 1)];
+  pw[10] = 0;
+  s_portalPass = pw;
+  bump();
   WiFi.softAP(s_name.c_str(), s_portalPass.c_str());
   int n = WiFi.scanNetworks();
   s_scanOptions = "";
@@ -411,15 +634,16 @@ void netBegin() {
     String item = known.substring(start, comma);   // "ip" (before 0.3.2) or "ip=hostname"
     int eq = item.indexOf('=');
     IPAddress ip;
-    if (ip.fromString(eq < 0 ? item : item.substring(0, eq)) && findIp(ip) < 0) {
-      s_ctrl[s_count] = Controller(); s_ctrl[s_count].ip = ip;
-      if (eq >= 0) strlcpy(s_ctrl[s_count].st.hostname, item.c_str() + eq + 1, sizeof(s_ctrl[s_count].st.hostname));
-      s_count++;
+    if (ip.fromString(eq < 0 ? item : item.substring(0, eq)) && (ip == IPAddress() ? eq >= 0 : findIp(ip) < 0)) {
+      int i = addEntry(ip);
+      if (eq >= 0) strlcpy(s_ctrl[i].st.hostname, item.c_str() + eq + 1, sizeof(s_ctrl[i].st.hostname));
     }
     start = comma + 1;
   }
-  s_selIp.fromString(sel);
-  if (s_count && findIp(s_selIp) < 0) s_selIp = s_ctrl[0].ip;
+  // the selection: saved as a hostname (0.3.8) or as an IP (before)
+  for (int i = 0; i < s_count && !s_selId; i++)
+    if (sel.length() && (sel.equalsIgnoreCase(s_ctrl[i].st.hostname) || sel == s_ctrl[i].ip.toString())) s_selId = s_ctrl[i].id;
+  if (s_count && !s_selId) s_selId = s_ctrl[0].id;
 
   ArduinoOTA.onStart([]() { s_otaActive = true; if (s_otaStart) s_otaStart(); });
   ArduinoOTA.onProgress([](unsigned a, unsigned b) { if (s_otaProgress) s_otaProgress(a, b); });
@@ -461,7 +685,7 @@ void netLoop() {
     Serial.printf("Wi-Fi up: %s as %s\n", WiFi.localIP().toString().c_str(), s_host.c_str());
   } else if (!up && s_state == NetState::Connected) {
     s_state = NetState::Connecting; s_connectingSince = millis(); bump();
-    Guard g; s_pend.mode = s_pend.master = false;   // stale by the time the link is back
+    Guard g; for (auto& p : s_pend) p = Pend();   // stale by the time the link is back
   } else if (!up && s_ssid.length() && millis() - s_connectingSince > 30000) {
     s_connectingSince = millis();   // auto-reconnect does not cover every case: retry ourselves
     WiFi.disconnect(); WiFi.begin(s_ssid.c_str(), s_pass.c_str());
@@ -472,20 +696,26 @@ void netLoop() {
 #endif
 }
 
+// ArduinoOTA reads the password (and announces whether one is needed over mDNS) when it
+// starts, so a change takes effect through a restart, 1 s later.
 bool netSetOtaPassword(const String& pw) {
   if (pw.length() > 63) return false;
   s_otaPass = pw;
   Preferences p; p.begin("panel", false);
   if (pw.length()) p.putString("otapass", pw); else if (p.isKey("otapass")) p.remove("otapass");
   p.end();
-  ArduinoOTA.setPassword(pw.c_str());   // takes effect at the next update, no restart needed
+  if (!s_rebootAt) s_rebootAt = millis() + 1000;
   return true;
 }
 bool netHasOtaPassword() { return s_otaPass.length() > 0; }
 
 NetState netState() { return s_state; }
 uint32_t netVersion() { return __atomic_load_n(&s_version, __ATOMIC_RELAXED); }
+#ifdef PANEL_SCREENSHOT
+String netPanelName() { return "LEDpanel-xxxx"; }   // the real one carries part of the MAC address
+#else
 String netPanelName() { return s_name; }
+#endif
 String netPortalPassword() { return s_portalPass; }
 bool netHasCredentials() { return s_ssid.length() > 0; }
 #ifdef PANEL_SCREENSHOT
@@ -503,17 +733,17 @@ int netControllers(Controller* out, int max, int* selected) {
   Guard g;
   int n = min(s_count, max);
   for (int i = 0; i < n; i++) out[i] = s_ctrl[i];
-  int s = findIp(s_selIp);
+  int s = findId(s_selId);
   if (selected) *selected = s < 0 ? 0 : s;
   return n;
 }
 
-void netSelectIp(IPAddress ip) {
-  { Guard g; if (findIp(ip) < 0 || ip == s_selIp) return; s_selIp = ip; s_saveDue = true; }
+void netSelect(uint16_t id) {
+  { Guard g; if (findId(id) < 0 || id == s_selId) return; s_selId = id; s_saveDue = true; }
   bump();
 }
 
-void netRescan() { s_rescan = true; }
+void netRescan() { s_clearSkips = true; s_rescan = true; }
 
 int netForgetOffline() {
   int n = 0;
@@ -525,25 +755,26 @@ int netForgetOffline() {
   return n;
 }
 
-void netSetMode(IPAddress target, const char* mode, uint32_t timeoutS) {
+void netSetMode(uint16_t id, const char* mode, uint32_t timeoutS) {
   Guard g;
-  if (timeoutS) snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"%s\",\"timeoutS\":%lu}", mode, (unsigned long)timeoutS);
-  else snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"%s\"}", mode);
-  s_pend.mode = true; s_pend.modeTarget = target;
+  Pend* p = pendFor(id);
+  p->mode = true; p->manual = false;
+  strlcpy(p->modeName, mode, sizeof(p->modeName));
+  p->timeoutS = timeoutS;
 }
 
-void netSetManual(IPAddress target, const float* levels, int n, uint32_t timeoutS) {
+void netSetManual(uint16_t id, const float* levels, int n) {
   Guard g;
-  int k = snprintf(s_pend.modeBody, sizeof(s_pend.modeBody), "{\"mode\":\"manual\",\"timeoutS\":%lu,\"levels\":[", (unsigned long)timeoutS);
-  for (int i = 0; i < n && k < (int)sizeof(s_pend.modeBody) - 12; i++)
-    k += snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "%s%.1f", i ? "," : "", constrain(levels[i], 0.0f, 100.0f));
-  snprintf(s_pend.modeBody + k, sizeof(s_pend.modeBody) - k, "]}");
-  s_pend.mode = true; s_pend.modeTarget = target;
+  Pend* p = pendFor(id);
+  p->mode = true; p->manual = true;
+  p->n = constrain(n, 0, MAX_CH);
+  for (int i = 0; i < p->n; i++) p->levels[i] = levels[i];
 }
 
-void netSetMaster(IPAddress target, float pct) {
+void netSetMaster(uint16_t id, float pct) {
   Guard g;
-  s_pend.master = true; s_pend.masterPct = constrain(pct, 0.0f, 100.0f); s_pend.masterTarget = target;
+  Pend* p = pendFor(id);
+  p->master = true; p->masterPct = constrain(pct, 0.0f, 100.0f);
 }
 
 void netSetOtaHooks(void (*start)(), void (*progress)(unsigned, unsigned), void (*error)()) {

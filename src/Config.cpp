@@ -94,6 +94,44 @@ static void setStr(char* dst, size_t n, JsonVariantConst v) {
   if (v.is<const char*>()) strlcpy(dst, v.as<const char*>(), n);
 }
 
+// mDNS / DHCP host name: 1-31 letters, digits and hyphens, not starting or ending with one.
+static bool hostnameOk(const char* h) {
+  size_t n = strlen(h);
+  if (n == 0 || n >= sizeof(cfg.hostname) || h[0] == '-' || h[n - 1] == '-') return false;
+  for (size_t i = 0; i < n; i++) if (!isalnum((unsigned char)h[i]) && h[i] != '-') return false;
+  return true;
+}
+
+// One GPIO, one job. The BOOT button pin is never given out: a channel or relay holding it
+// low reads as a held button, which starts the access point after 5 s and factory-resets
+// the board after 15 s. The status LED pin is the board's own LED. A pin that clashes is
+// taken back to its previous value; if that clashes too, the function is switched off
+// (-1). Pins that did not change are placed first, so the change is what gets refused.
+// Disabled channels own nothing: their pin is only parked when nothing else uses it.
+struct PinSlot { int8_t* pin; int8_t old; const char* what; };
+
+static void resolvePinConflicts(PinSlot* s, uint8_t n) {
+  int8_t taken[MAX_CHANNELS + 7]; uint8_t nt = 0;
+  auto clash = [&](int8_t p) {
+    if (p < 0) return false;
+    if (p == PIN_BUTTON || p == PIN_STATUS_LED) return true;
+    for (uint8_t k = 0; k < nt; k++) if (taken[k] == p) return true;
+    return false;
+  };
+  for (uint8_t pass = 0; pass < 2; pass++) {
+    for (uint8_t i = 0; i < n; i++) {
+      bool changed = *s[i].pin != s[i].old;
+      if ((pass == 1) != changed) continue;
+      if (clash(*s[i].pin)) {
+        int8_t bad = *s[i].pin;
+        *s[i].pin = (changed && !clash(s[i].old)) ? s[i].old : -1;
+        log_w("%s: GPIO %d is the BOOT button, the status LED or already in use, set to %d", s[i].what, bad, *s[i].pin);
+      }
+      if (*s[i].pin >= 0 && nt < sizeof(taken)) taken[nt++] = *s[i].pin;
+    }
+  }
+}
+
 void configDefaults() {
   memset(&cfg, 0, sizeof(cfg));
   strlcpy(cfg.devName, "LED Controller", sizeof(cfg.devName));
@@ -178,9 +216,18 @@ void configToJson(JsonObject o, bool includeSecrets) {
 }
 
 void configFromJson(JsonObjectConst o) {
+  // pins as they were, so a clashing change can be taken back (resolvePinConflicts)
+  int8_t oldCh[MAX_CHANNELS];
+  for (uint8_t i = 0; i < MAX_CHANNELS; i++) oldCh[i] = cfg.ch[i].pin;
+  const int8_t oldKnobA = cfg.knobA, oldKnobB = cfg.knobB, oldKnobBtn = cfg.knobBtn;
+  const int8_t oldSda = cfg.i2cSda, oldScl = cfg.i2cScl, oldOw = cfg.oneWirePin, oldRelay = cfg.relayPin;
+
   JsonObjectConst d = o["device"];
   setStr(cfg.devName, sizeof(cfg.devName), d["name"]);
-  setStr(cfg.hostname, sizeof(cfg.hostname), d["hostname"]);
+  if (d["hostname"].is<const char*>()) {
+    if (hostnameOk(d["hostname"].as<const char*>())) setStr(cfg.hostname, sizeof(cfg.hostname), d["hostname"]);
+    else log_w("host name must be 1-31 letters, digits or hyphens, kept %s", cfg.hostname);
+  }
   JsonObjectConst w = o["wifi"];
   setStr(cfg.ssid, sizeof(cfg.ssid), w["ssid"]);
   if (w["pass"].is<const char*>() && strcmp(w["pass"], "********") != 0) setStr(cfg.pass, sizeof(cfg.pass), w["pass"]);
@@ -208,6 +255,7 @@ void configFromJson(JsonObjectConst o) {
     c.invert = j["invert"] | c.invert;
     c.minPct = constrain((float)(j["min"] | c.minPct), 0.0f, 100.0f);
     c.maxPct = constrain((float)(j["max"] | c.maxPct), 0.0f, 100.0f);
+    if (c.maxPct < c.minPct) c.maxPct = c.minPct;   // otherwise brighter would mean dimmer
     c.gamma = constrain((float)(j["gamma"] | c.gamma), 0.2f, 4.0f);
     c.moon = j["moon"] | c.moon;
     c.effects = j["effects"] | c.effects;
@@ -256,6 +304,17 @@ void configFromJson(JsonObjectConst o) {
   JsonObjectConst u = o["units"];
   if (u["clock"].is<const char*>()) cfg.clock12 = !strcmp(u["clock"], "12h");
   if (u["temp"].is<const char*>()) cfg.tempF = !strcmp(u["temp"], "F");
+
+  PinSlot slots[MAX_CHANNELS + 7] = {
+    { &cfg.knobA, oldKnobA, "knob A" }, { &cfg.knobB, oldKnobB, "knob B" },
+    { &cfg.knobBtn, oldKnobBtn, "knob button" },
+    { &cfg.i2cSda, oldSda, "I2C SDA" }, { &cfg.i2cScl, oldScl, "I2C SCL" },
+    { &cfg.oneWirePin, oldOw, "1-Wire pin" }, { &cfg.relayPin, oldRelay, "relay pin" },
+  };
+  uint8_t n = 7;
+  for (uint8_t i = 0; i < cfg.numChannels; i++)
+    if (cfg.ch[i].enabled) slots[n++] = { &cfg.ch[i].pin, oldCh[i], "channel pin" };
+  resolvePinConflicts(slots, n);
 }
 
 bool configLoad() {

@@ -11,7 +11,8 @@ folder as the reference), with these changes:
   - no lettering on the top and no logo on the left wall (v9's pry notch in the left wall stays).
 
 Generates STEP (for Fusion 360 or any CAD program) and STL files next to this script, and
-prints a fit check against the PCB's STEP model and stand-ins for the parts mounted in the walls.
+prints a fit check against the PCB's STEP model (hardware/pcb, made by gen_pcb.py) and stand-ins
+for the parts mounted in the walls. Without the PCB model it stops, unless run with --no-board.
 If OpenSCAD is installed, it also renders render_front.png, render_back.png and render_open.png.
 Needs build123d (made with 0.14):  python -m pip install build123d   then   python gen_enclosure.py
 
@@ -76,8 +77,22 @@ USB_X, USB_W, USB_H, USB_R = -11.43, 14.0, 8.0, 1.0     # x: the XIAO's centre l
 USB_Z = 18.4                      # centre, 0.2 above the receptacle's (sockets only ever sit higher);
                                   # v9 had 9.5 (XIAO soldered to the board)
 RJ12_Y0, RJ12_Y1, RJ12_Z0, RJ12_Z1 = -19.0, -4.0, 6.5, 26.5    # keystone cutout, right wall
-KNOB_X, KNOB_Z, KNOB_D = 4.5, 17.0, 7.0                         # front wall
-JACK_Y, JACK_Z, JACK_D = -12.5, 11.0, 9.6                       # left wall; cutout 9.2 to 10.5
+KNOB_X, KNOB_Z, KNOB_D = 4.5, 17.0, 7.3                         # front wall: M7 bushing; printed
+                                                                # holes come out small, hence 7.3
+JACK_Y, JACK_Z = -12.5, 11.0                                    # left wall: the probe's TRRS jack
+# Panel-mount TRRS jacks this fits, mm. hole: wall cutout; thread_r: through the wall; body_r and
+# body_l: behind the wall (with the nut and washer on it); tabs: solder tabs and wires behind that;
+# washer_r / nut_r / nut_t; flange_r / flange_t: outside. Set JACK to the one you have.
+JACKS = {
+    # Tensility 54-00082 (Digi-Key): M9 thread, panel 1.0-4.8 mm; the datasheet allows a 9.2-10.5 cutout
+    "Tensility 54-00082": dict(hole=9.6, thread_r=4.5, body_r=4.5, body_l=17.0, tabs=4.0,
+                               washer_r=7.0, nut_r=6.35, nut_t=2.0, flange_r=5.75, flange_t=1.5),
+    # PJ-392 style (Amazon and others): M6 x 0.5 thread, metal body; sizes vary by seller, check yours
+    "PJ-392": dict(hole=6.0, thread_r=2.95, body_r=3.0, body_l=14.0, tabs=4.0,
+                   washer_r=4.5, nut_r=4.6, nut_t=2.0, flange_r=4.0, flange_t=1.0),
+}
+JACK = "Tensility 54-00082"
+JACK_D = JACKS[JACK]["hole"]
 # KY-040: shaft axis to the outer face of the plastic on its right-angle header, on the module
 # (vendors' drawings disagree: measure yours). Up to about 19 mm fits; beyond that, raise KNOB_X.
 # Measured on our module: 14 mm.
@@ -195,15 +210,17 @@ def standins():
     s["J4 socket + cable"] = Pos(-24.13, 3.81, BOARD_TOP + 2.6) * Box(6.0, 12.8, 14.0 + 8.0, align=MIN3)
     # sensor cable's socket on J3 (columns 5..8, row 12)
     s["J3 socket + cable"] = Pos(-7.62, -13.97, BOARD_TOP + 2.6) * Box(10.2 + 2.6, 2.6, 14.0 + 6.0, align=MIN3)
-    # TRRS jack: threaded body inside the wall, nut and lock washer on it, 4 mm behind its solder
-    # tabs for the wires, M9 thread through the wall and the 11.5 mm flange outside
+    # TRRS jack (JACKS[JACK]): body inside the wall with the nut and lock washer on it, its solder
+    # tabs and wires behind it (9 x 9 mm), the thread through the wall and the flange outside
+    j = JACKS[JACK]
     ix, ox = -IN_X, -WIDTH / 2
-    jack = Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(4.5, 17.0, align=MIN3)
-    jack += Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(7.0, 0.6, align=MIN3)     # washer
-    jack += Pos(ix + 0.6, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(6.35, 2.0, align=MIN3)  # nut
-    jack += Pos(ix + 17.0, JACK_Y, JACK_Z) * Box(4.0, 9.0, 9.0, align=(Align.MIN, Align.CENTER, Align.CENTER))
-    jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(4.5, WALL, align=MIN3)
-    jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, -90, 0) * Cylinder(5.75, 1.5, align=MIN3)  # flange
+    jack = Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["body_r"], j["body_l"], align=MIN3)
+    jack += Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["washer_r"], 0.6, align=MIN3)
+    jack += Pos(ix + 0.6, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["nut_r"], j["nut_t"], align=MIN3)
+    jack += Pos(ix + j["body_l"], JACK_Y, JACK_Z) * Box(j["tabs"], 9.0, 9.0,
+                                                       align=(Align.MIN, Align.CENTER, Align.CENTER))
+    jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["thread_r"], WALL, align=MIN3)
+    jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, -90, 0) * Cylinder(j["flange_r"], j["flange_t"], align=MIN3)
     s["TRRS jack"] = jack
     # RJ12 keystone: body behind the right wall, up to 26 mm deep, and its face in the opening
     # (0.05 mm under the opening each side)
@@ -223,15 +240,18 @@ def standins():
     return s
 
 
-def fit_check(base, cover):
+def fit_check(base, cover, board=True):
+    """Collisions between the enclosure, the PCB model and the stand-ins. A missing or empty PCB
+    model counts as one, unless board is False (--no-board)."""
     parts = dict(standins())
-    if PCB_STEP.exists():
-        for i, c in enumerate(import_step(PCB_STEP).children):     # labels repeat: number them
-            parts[f"PCB {i}: {c.label}"] = PCB_T * c
-    else:
-        print("fit check: no PCB model at", PCB_STEP)
-    shell = [("base", base), ("cover", cover)]
     bad = 0
+    pcb = import_step(PCB_STEP).children if board and PCB_STEP.exists() else []
+    for i, c in enumerate(pcb):     # labels repeat: number them
+        parts[f"PCB {i}: {c.label}"] = PCB_T * c
+    if board and not pcb:
+        bad += 1
+        print(f"fit check: no PCB model at {PCB_STEP} (run hardware/pcb/gen_pcb.py, or pass --no-board)")
+    shell = [("base", base), ("cover", cover)]
     print("fit check (clearance to the enclosure, mm):")
     for name, p in parts.items():
         for sn, sh in shell:
@@ -268,7 +288,7 @@ PCB_COLOURS = [("PCB", "#1f7a3a"), ("TerminalBlock", "#2da44e"), ("R_Axial", "#e
                ("Pin", "#24292f")]
 
 
-def render(base, cover):
+def render(base, cover, board=True):
     """Three PNG views through OpenSCAD: the closed enclosure from the front-left and from the
     back-right, and the base with the board on it, without the cover."""
     if not OPENSCAD:
@@ -278,18 +298,18 @@ def render(base, cover):
         t = Path(tmp)
         export_stl(base, t / "base.stl")
         export_stl(cover, t / "cover.stl")
-        board = []
-        if PCB_STEP.exists():
+        parts = []
+        if board:
             for i, c in enumerate(import_step(PCB_STEP).children):
                 colour = next((col for key, col in PCB_COLOURS if key in (c.label or "")), "#57606a")
                 export_stl(PCB_T * c, t / f"pcb{i}.stl")
-                board.append(f'color("{colour}") import("pcb{i}.stl");')
+                parts.append(f'color("{colour}") import("pcb{i}.stl");')
             # the XIAO (no 3D model): module and USB-C on its sockets
             export_stl(Pos(-11.43, 6.35, BOARD_TOP + 11.0) * Box(17.8, 21.0, 1.0, align=MIN3), t / "xiao.stl")
             export_stl(Pos(-11.43, 15.85, BOARD_TOP + 12.0) * Box(9.0, 7.5, 3.2, align=MIN3), t / "usbc.stl")
-            board += ['color("#24292f") import("xiao.stl");', 'color("#c9d1d9") import("usbc.stl");']
+            parts += ['color("#24292f") import("xiao.stl");', 'color("#c9d1d9") import("usbc.stl");']
         shell = 'color("#d0d7de") import("cover.stl"); color("#8c959f") import("base.stl");'
-        opened = 'color("#8c959f") import("base.stl");' + "".join(board)
+        opened = 'color("#8c959f") import("base.stl");' + "".join(parts)
         views = {"render_front.png": (shell, "0,-4,12,62,0,325,230"),
                  "render_back.png": (shell, "0,-4,12,62,0,145,230"),
                  "render_open.png": (opened, "0,-6,4,48,0,335,200")}
@@ -302,10 +322,11 @@ def render(base, cover):
 
 
 def main():
+    board = "--no-board" not in sys.argv[1:]
     base = make_base()
     cover = make_cover()
-    print(f"base  {base.volume:8.0f} mm3, cover {cover.volume:8.0f} mm3")
-    bad, parts = fit_check(base, cover)
+    print(f"base  {base.volume:8.0f} mm3, cover {cover.volume:8.0f} mm3, jack: {JACK}")
+    bad, parts = fit_check(base, cover, board)
     if bad:
         print("nothing written: fix the collisions first")
         return bad
@@ -314,12 +335,12 @@ def main():
     export_step(cover, HERE / f"{NAME}_cover.step", timestamp=STAMP)
     export_stl(Pos(0, 0, -BASE_Z0) * base, HERE / f"{NAME}_base.stl")              # on z = 0 for the slicer
     export_stl(Pos(0, 0, TOP_Z) * Rot(180, 0, 0) * cover, HERE / f"{NAME}_cover.stl")   # printed top down
-    if PCB_STEP.exists():
+    if board:
         pcb = PCB_T * import_step(PCB_STEP)
         pcb.label = "controller PCB"
         export_step(Compound(label=f"{NAME}_assembly", children=[copy.copy(base), copy.copy(cover), pcb]),
                     HERE / f"{NAME}_assembly.step", timestamp=STAMP)
-    render(base, cover)
+    render(base, cover, board)
     return bad
 
 

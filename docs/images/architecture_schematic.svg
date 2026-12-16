@@ -39,7 +39,7 @@
 
   <rect class="box acc" x="60" y="250" width="200" height="56"/>
   <text class="t h" x="160" y="272" text-anchor="middle">Sensors</text>
-  <text class="s" x="160" y="290" text-anchor="middle">DS18B20 (1-Wire) or POST /api/sensors</text>
+  <text class="s" x="160" y="290" text-anchor="middle">SHT31-D (I2C), DS18B20 (1-Wire) or POST /api/sensors</text>
 
   <rect class="box" x="60" y="320" width="200" height="56"/>
   <text class="t h" x="160" y="342" text-anchor="middle">TimeKeeper</text>

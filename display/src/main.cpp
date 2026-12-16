@@ -45,9 +45,9 @@ static void console() {
     else if (!strcmp(s, "wifi")) { netStartPortal(); uiInvalidate(); }
     else if (!strcmp(s, "lcd")) lcdCommand("");
     else if (!strncmp(s, "lcd ", 4)) lcdCommand(s + 4);
-    else if (!strcmp(s, "otapass")) { netSetOtaPassword(""); Serial.println("update password removed"); }
-    else if (!strncmp(s, "otapass ", 8)) {
-      Serial.println(netSetOtaPassword(s + 8) ? "update password set: flash with PANEL_OTA_PASS set to it"
+    else if (!strcmp(s, "otapass")) { netSetOtaPassword(""); Serial.println("update password removed, restarting"); }
+    else if (!strncmp(s, "otapass ", 8)) {   // the panel restarts so the update service picks it up
+      Serial.println(netSetOtaPassword(s + 8) ? "update password set, restarting: flash with PANEL_OTA_PASS set to it"
                                               : "too long: 63 characters at most");
     }
     else Serial.println("commands: cal (touch calibration), wifi (Wi-Fi setup), lcd [auto | st7789 | ili9341 | invert] (screen driver), otapass <password> (set; alone: remove)");

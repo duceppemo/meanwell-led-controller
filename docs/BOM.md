@@ -20,7 +20,8 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | Q1 | 1 | NPN transistor BC547B, TO-92 | onsemi BC547BTA | BC547BTACT-ND | [search](https://www.amazon.ca/s?k=BC547+transistor+TO-92) | flat face toward the **top** edge (E-B-C from left to right) |
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
-| R3 | 1 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | extra SDA pull-up for the SHT31-D (the 1-Wire pull-up with a DS18B20) |
+| R3, R4 | 2 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | standing; extra SDA (R3) and SCL (R4) pull-ups for the SHT31-D's 1 m cable (R3 is the 1-Wire pull-up with a DS18B20) |
+| R5 | 1 | 47 Ω, ¼ W, 5 % | Stackpole CF14JT47R0 | CF14JT47R0CT-ND | (same kit) | standing; feeds the sensor's 3.3 V (J3 VIN), so a short in the plug or cable can't reset the XIAO |
 | J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back, three columns in from the right edge, for the RJ12 jack's wires: DIM− in the entry nearer the USB edge, DIM+ in the other |
 | (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 4 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | sensor: wires to the TRRS jack (GND · SDA · VIN · SCL) |
@@ -54,7 +55,8 @@ soldering heat.
 
 ## Knob (optional)
 
-The enclosure's front wall has a 7 mm hole for the encoder's threaded bushing.
+The enclosure's front wall has a 7.3 mm hole for the encoder's M7 threaded bushing (printed
+holes come out a little small; drill it to 7 mm or more if the bushing doesn't pass).
 
 | Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|---|
@@ -73,13 +75,13 @@ Wiring is in [HARDWARE.md](HARDWARE.md#sht31-d-temperature-and-humidity-i2c).
 | Qty | Part | Manufacturer, part number | Digi-Key | Amazon | Notes |
 |---|---|---|---|---|---|
 | 1 | SHT31-D temperature and humidity breakout, I2C, with pull-ups | [Adafruit 2857](https://www.adafruit.com/product/2857) | [2857](https://www.digikey.ca/en/products/detail/adafruit-industries-llc/2857/5804106) | [search](https://www.amazon.ca/s?k=Adafruit+SHT31-D) | in a small printed housing; leave the sensor open to the air (vents or a mesh window), away from the lamp's direct light |
-| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | in the enclosure's 9.6 mm left-wall hole (v10, sized for the Tensility jack: M9 thread, panel 1.0–4.8 mm); Amazon's PJ-392 style jacks need a 6 mm hole instead (set `JACK_D = 6.0` in `gen_enclosure.py`); wired to J3 |
+| 1 | 3.5 mm 4-pole (TRRS) panel-mount jack, solder eyelets, with nut | Tensility 54-00082 | [54-00082](https://www.digikey.ca/en/products/detail/tensility-international-corp/54-00082/7650217) | [search](https://www.amazon.ca/s?k=3.5mm+4+pole+TRRS+panel+mount+jack) | in the enclosure's 9.6 mm left-wall hole (v10, sized for the Tensility jack: M9 thread, panel 1.0–4.8 mm); Amazon's PJ-392 style jacks need a 6 mm hole instead (set `JACK = "PJ-392"` in `gen_enclosure.py` and print the cover again); wired to J3 |
 | 1 | 3.5 mm 4-pole (TRRS) male-to-male cable, 1 m, cut in two | (generic) | | [search](https://www.amazon.ca/s?k=3.5mm+TRRS+4+pole+male+to+male+cable+1m) | one half gives the plug and the cable in one; solder the sensor to the cut end. Check the listing says 4-pole: many aux cables are 3-pole |
 
 No good 1-Wire humidity sensor is still made (the old ones paired a DS2438 with an analog
-Honeywell HIH sensor and are discontinued), hence I2C. Plug or unplug the sensor with the
-USB power off: a 3.5 mm plug briefly touches the wrong contacts while it slides in, which
-can reset the controller.
+Honeywell HIH sensor and are discontinued), hence I2C. A 3.5 mm plug briefly touches the
+wrong contacts while it slides in; R5 limits the current, so the controller should keep
+running, but plug or unplug the sensor with the USB power off when you can.
 
 ### DS18B20 instead (temperature only)
 

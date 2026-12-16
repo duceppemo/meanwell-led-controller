@@ -1870,6 +1870,17 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "J3 goes to the 3.5 mm TRRS jack: tip SDA, ring 1 SCL, ring 2 3.3 V, sleeve GND.\nR5 feeds the sensor, so a short in the plug or the cable can't pull the XIAO's 3.3 V down.\nR3 and R4 add to the breakout's own 10k pull-ups; with a DS18B20, R3 is the 1-Wire pull-up."
+		(exclude_from_sim no)
+		(at 68.58 167.64 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "34d4fa02-8335-54e8-b020-00f68b2a696e")
+	)
 	(text "Open-collector stage, docs/HARDWARE.md option A. GPIO high = Q1 on = driver at 0 %:\ntick Invert. R2 holds Q1 on (light off) until the firmware drives D1. PWM 1 kHz or less."
 		(exclude_from_sim no)
 		(at 172.72 55.88 0)
@@ -1880,17 +1891,6 @@
 			(justify left)
 		)
 		(uuid "3513c47e-fe53-53b0-8291-f093844fd1e3")
-	)
-	(text "J3 goes to the 3.5 mm TRRS jack: tip SDA, ring 1 SCL, ring 2 3.3 V, sleeve GND.\nR3 adds to the breakout's own 10k pull-ups; with a DS18B20 it is the 1-Wire pull-up."
-		(exclude_from_sim no)
-		(at 86.36 160.02 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "5adcbb4f-d4a1-50e6-b12b-f1901eb6e8bf")
 	)
 	(text "Drop-in for the 60 x 40 mm perfboard and the printed enclosure v10. Power: 5 V USB-C into the XIAO; its 5V pin is left open."
 		(exclude_from_sim no)
@@ -1982,7 +1982,7 @@
 	)
 	(wire
 		(pts
-			(xy 124.46 146.05) (xy 114.3 146.05)
+			(xy 124.46 146.05) (xy 121.92 146.05)
 		)
 		(stroke
 			(width 0)
@@ -2059,6 +2059,16 @@
 			(type default)
 		)
 		(uuid "3f0864fd-1011-5ae5-8198-2b05435631f6")
+	)
+	(wire
+		(pts
+			(xy 76.2 147.32) (xy 76.2 149.86)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "513e37c9-b605-5ed2-b854-a80d07ef0972")
 	)
 	(wire
 		(pts
@@ -2172,6 +2182,16 @@
 	)
 	(wire
 		(pts
+			(xy 88.9 147.32) (xy 88.9 149.86)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "d29b92b4-28f2-524e-9bee-2dd37981a82b")
+	)
+	(wire
+		(pts
 			(xy 62.23 90.17) (xy 52.07 90.17)
 		)
 		(stroke
@@ -2189,6 +2209,16 @@
 			(type default)
 		)
 		(uuid "d892db25-1356-5738-bdd4-9413be290efb")
+	)
+	(wire
+		(pts
+			(xy 76.2 139.7) (xy 76.2 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "db057c3a-9112-5ec3-a310-0b7fefa5f7a9")
 	)
 	(wire
 		(pts
@@ -2240,6 +2270,26 @@
 		)
 		(uuid "f2cd904b-1fb9-5eca-9daf-19b07d9d7a6f")
 	)
+	(wire
+		(pts
+			(xy 88.9 139.7) (xy 88.9 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "f86448df-4373-5c88-9771-c28e1bbd3466")
+	)
+	(label "SENSOR_3V3"
+		(at 76.2 149.86 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "33fc9969-b8d0-5261-897f-145f737abf5e")
+	)
 	(label "BASE"
 		(at 184.15 111.76 270)
 		(effects
@@ -2270,6 +2320,16 @@
 		)
 		(uuid "41f15d21-bc01-5129-bf6a-72245f2f1da6")
 	)
+	(label "SENSOR_3V3"
+		(at 121.92 146.05 180)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "5a13b9d7-c1f1-589e-8d7a-3caa270bc822")
+	)
 	(label "DIM+"
 		(at 247.65 72.39 180)
 		(effects
@@ -2299,6 +2359,16 @@
 			(justify right bottom)
 		)
 		(uuid "7220b2f6-9c35-5864-9ed9-c0d1089e8984")
+	)
+	(label "SCL"
+		(at 88.9 149.86 270)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right bottom)
+		)
+		(uuid "79b9e1b1-e911-5b68-ac03-46315bb394c5")
 	)
 	(label "SCL"
 		(at 121.92 148.59 180)
@@ -2370,6 +2440,16 @@
 		)
 		(uuid "a6109b80-053f-5ce9-9a99-c26d5e07e5ae")
 	)
+	(label "SENSOR_3V3"
+		(at 88.9 137.16 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "a688e681-3b28-5934-8236-80695f9e4e41")
+	)
 	(label "BASE"
 		(at 208.28 87.63 0)
 		(effects
@@ -2422,7 +2502,7 @@
 	)
 	(symbol
 		(lib_id "power:+3V3")
-		(at 114.3 146.05 90)
+		(at 101.6 149.86 180)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2432,7 +2512,7 @@
 		(dnp no)
 		(uuid "042f93ea-07ca-59fc-8865-90bb34d74786")
 		(property "Reference" "#PWR006"
-			(at 118.11 146.05 0)
+			(at 101.6 146.05 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2443,7 +2523,7 @@
 			)
 		)
 		(property "Value" "+3V3"
-			(at 109.2 146.05 90)
+			(at 101.6 153.416 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2453,7 +2533,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 114.3 146.05 0)
+			(at 101.6 149.86 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2464,7 +2544,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 114.3 146.05 0)
+			(at 101.6 149.86 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2475,7 +2555,7 @@
 			)
 		)
 		(property "Description" ""
-			(at 114.3 146.05 0)
+			(at 101.6 149.86 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2569,6 +2649,85 @@
 			(project "meanwell_led_controller"
 				(path "/6a9cc770-93bd-5dca-a9a2-0048178ed021"
 					(reference "#PWR001")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 88.9 143.51 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "12b40c13-004c-5405-a1d4-6cfb0c646b5a")
+		(property "Reference" "R4"
+			(at 90.932 143.51 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "4k7"
+			(at 88.9 143.51 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "meanwell_led_controller:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical_TightCourtyard"
+			(at 87.122 143.51 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 88.9 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 88.9 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "75ce0389-b2fe-5052-bc30-dfced7f50992")
+		)
+		(pin "2"
+			(uuid "4e5b217d-6237-5483-9467-bbf5d2e45e4f")
+		)
+		(instances
+			(project "meanwell_led_controller"
+				(path "/6a9cc770-93bd-5dca-a9a2-0048178ed021"
+					(reference "R4")
 					(unit 1)
 				)
 			)
@@ -2840,19 +2999,18 @@
 		)
 	)
 	(symbol
-		(lib_id "power:+3V3")
-		(at 101.6 149.86 180)
+		(lib_id "Device:R")
+		(at 76.2 143.51 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom no)
-		(on_board no)
+		(in_bom yes)
+		(on_board yes)
 		(in_pos_files yes)
 		(dnp no)
-		(uuid "4975ff72-cf65-565e-8f9d-aa3d174a926d")
-		(property "Reference" "#PWR007"
-			(at 101.6 146.05 0)
-			(hide yes)
+		(uuid "3d3c83ef-4cfe-5d08-8fc6-5a476128df23")
+		(property "Reference" "R5"
+			(at 78.232 143.51 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2861,8 +3019,8 @@
 				)
 			)
 		)
-		(property "Value" "+3V3"
-			(at 101.6 153.416 0)
+		(property "Value" "47"
+			(at 76.2 143.51 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2871,8 +3029,8 @@
 				)
 			)
 		)
-		(property "Footprint" ""
-			(at 101.6 149.86 0)
+		(property "Footprint" "meanwell_led_controller:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical_TightCourtyard"
+			(at 74.422 143.51 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2883,7 +3041,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 101.6 149.86 0)
+			(at 76.2 143.51 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2894,7 +3052,87 @@
 			)
 		)
 		(property "Description" ""
-			(at 101.6 149.86 0)
+			(at 76.2 143.51 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "c52d1022-91f6-53f1-b7cc-b1b85aeb0c41")
+		)
+		(pin "2"
+			(uuid "c5f04912-b2c1-5419-84a2-437df638892e")
+		)
+		(instances
+			(project "meanwell_led_controller"
+				(path "/6a9cc770-93bd-5dca-a9a2-0048178ed021"
+					(reference "R5")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:+3V3")
+		(at 76.2 137.16 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board no)
+		(in_pos_files yes)
+		(dnp no)
+		(uuid "4975ff72-cf65-565e-8f9d-aa3d174a926d")
+		(property "Reference" "#PWR007"
+			(at 76.2 140.97 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "+3V3"
+			(at 76.2 133.604 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 76.2 137.16 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 76.2 137.16 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 76.2 137.16 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3888,7 +4126,7 @@
 				)
 			)
 		)
-		(property "Footprint" "meanwell_led_controller:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard"
+		(property "Footprint" "meanwell_led_controller:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical_TightCourtyard"
 			(at 99.822 143.51 90)
 			(hide yes)
 			(show_name no)

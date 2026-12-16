@@ -49,8 +49,8 @@ above the base's underside and 2 mm above the cover's bottom edge.
 | Magnets | the four recesses under the base | 4 × 6 × 3 mm neodymium discs, glued |
 | USB cable | back wall, 14 × 8 mm opening, centred 18.4 mm up (13.8 mm above the board's top face) | the XIAO on 8.5 mm female sockets, in columns **L and R** of the perfboard (as printed) |
 | RJ12 jack (DIM+ / DIM− to the driver) | right wall, 15 × 20 mm opening | 6P6C keystone jack; pin 2 (DIM+) and pin 5 (DIM−) go to the board's screw terminal J2 |
-| Knob | front wall, 7 mm hole, centred 17 mm up, **4.5 mm right of centre** | KY-040 breakout, held by the encoder's bushing and nut, with its header toward the left wall; a 5-way socket cable to J4 |
-| Sensor jack | left wall, 9.6 mm hole, centred 11 mm up, 12.5 mm in front of the board's centre line | Tensility 54-00082 TRRS jack with its nut, wired to J3 |
+| Knob | front wall, 7.3 mm hole (M7 bushing; printed holes come out small), centred 17 mm up, **4.5 mm right of centre** | KY-040 breakout, held by the encoder's bushing and nut, with its header toward the left wall; a 5-way socket cable to J4 |
+| Sensor jack | left wall, 9.6 mm hole, centred 11 mm up, 12.5 mm in front of the board's centre line | Tensility 54-00082 TRRS jack with its nut, wired to J3; for a PJ-392 style jack (6 mm hole) set `JACK = "PJ-392"` |
 
 The knob sits off centre so the cable socket on the breakout's header, and the bend of its
 wires, clear the front-left corner's screw boss. With the knob centred they would hit it.
@@ -62,7 +62,8 @@ are about 4 mm behind the tabs for the wires to bend away, before J3's cable soc
 Inside, the board needs two no-parts zones, which both the PCB and the perfboard layout have:
 
 - the RJ12 keystone's body over the right-front corner, about 2 mm above the board;
-- the sensor jack, which reaches 11 mm over the left-front corner, about 2 mm above the board.
+- the sensor jack, which reaches 11 mm over the left-front corner, and its solder tabs and
+  wires to 15 mm, about 2 mm above the board; the zones go to 15.5 mm.
 
 The knob's breakout is behind the front wall, about 4 mm in front of the board's edge, so it
 needs no zone. All the parts are in the [BOM](../../docs/BOM.md#enclosure-hardware).
@@ -77,7 +78,7 @@ stand-ins are:
   in it, out through the back wall;
 - the cable sockets on J3 and J4;
 - the TRRS jack with its nut, washer, the wires behind its tabs, its thread through the wall
-  and its flange outside;
+  and its flange outside, sized from the `JACKS` table for the jack in `JACK`;
 - a 26 mm deep RJ12 keystone, with its face in the opening;
 - the KY-040 with its bushing through the front wall and the cable socket on its header.
 
@@ -104,7 +105,8 @@ python -m pip install build123d
 python gen_enclosure.py
 ```
 
-It prints the fit check, then rewrites the STEP and STL files. If OpenSCAD is installed, it
+It prints the fit check, then rewrites the STEP and STL files. It needs the PCB's STEP model
+(run `../pcb/gen_pcb.py` first): without it, it writes nothing, unless you pass `--no-board`. If OpenSCAD is installed, it
 also redraws the three renders. If anything collides, it writes nothing and exits with an
 error. An unchanged script gives identical files, except that the assembly's colour records
 can come out in a different order, so git may show that file as changed after a run.

@@ -26,8 +26,9 @@ tracker is public. Security problems go through [SECURITY.md](SECURITY.md) inste
    `Config`, every UI action also available in the JSON API.
 4. If you change behaviour, update the matching page in `docs/` and add a line to
    [CHANGELOG.md](CHANGELOG.md) under *Unreleased*.
-5. Drawings in `docs/images/` are generated: edit the `gen_*.py` script and rerun it rather
-   than editing the SVG.
+5. `docs/images/perfboard.svg` and `docs/images/pin_maps.svg` are generated: edit
+   `gen_perfboard.py` or `gen_pinmaps.py` and rerun it rather than editing the SVG. The
+   other drawings are edited by hand.
 6. Open a pull request that explains what changed and how you tested it, on which board
    and driver.
 

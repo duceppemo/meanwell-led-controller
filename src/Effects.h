@@ -11,7 +11,6 @@ class CloudSim {
  public:
   void  setParams(float depthPct, uint32_t minGapS, uint32_t maxGapS);
   float factor(uint32_t nowMs);
-  bool  active() const { return m_active; }
  private:
   float    m_depthPct = 30; uint32_t m_minGap = 60000, m_maxGap = 600000;
   bool     m_active = false; uint32_t m_next = 0, m_start = 0, m_dur = 0; float m_depth = 0;

@@ -145,10 +145,10 @@
       <h2>Thermal protection</h2>
       <p class="muted small">Needs a temperature sensor (SHT31-D or DS18B20) or a temperature posted to <code>/api/sensors</code>.</p>
       <div class="form2">
-        <label>Start dimming at <span class="tu">°C</span> <input type="number" step="0.5" data-k="protection.dimStart" data-temp></label>
-        <label>Full dimming at <span class="tu">°C</span> <input type="number" step="0.5" data-k="protection.dimFull" data-temp></label>
+        <label>Start dimming at <span class="tu">°C</span> <input type="number" step="any" data-k="protection.dimStart" data-temp></label>
+        <label>Full dimming at <span class="tu">°C</span> <input type="number" step="any" data-k="protection.dimFull" data-temp></label>
         <label>Dimmed level % <input type="number" min="0" max="100" data-k="protection.dimFloor"></label>
-        <label>Shutdown at <span class="tu">°C</span> <input type="number" step="0.5" data-k="protection.shutdown" data-temp></label>
+        <label>Shutdown at <span class="tu">°C</span> <input type="number" step="any" data-k="protection.shutdown" data-temp></label>
       </div>
     </div>
   </form>

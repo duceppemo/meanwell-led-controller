@@ -16,6 +16,26 @@
   #define PIN_I2C_SCL    20    // D7  (a relay, if added, can use D5 with one channel)
   #define PIN_STATUS_LED -1    // the XIAO has no user LED
   #define PIN_BUTTON     9     // BOOT button (D9)
+#elif defined(BOARD_XIAO_S3)
+  // Seeed Studio XIAO ESP32-S3: same footprint as the C3, so every function keeps its
+  // D-pin and the board drops into the same perfboard / PCB. D-pin to GPIO differs:
+  // D0 1, D1 2, D2 3, D3 4, D4 5, D5 6, D6 43, D7 44, D8 7, D9 8, D10 9.
+  // GPIO 3 (D2) is a strapping pin, but only read for JTAG selection when an eFuse is
+  // burned; the encoder's pull-up keeps it high at boot anyway. GPIO 43 (D6) is U0TXD:
+  // it carries the ROM boot log, as D6 does on the C3, so keep it for I2C, not a switch.
+  #define MAX_CHANNELS   3
+  #define DEFAULT_CH_PINS {2, 6, 9}             // D1, D5, D10
+  #define DEFAULT_NUM_CHANNELS 1
+  #define DEFAULT_INVERT true
+  #define DEFAULT_KNOB_A   3   // D2
+  #define DEFAULT_KNOB_B   4   // D3
+  #define DEFAULT_KNOB_BTN 5   // D4
+  #define PIN_ONEWIRE    -1    // D6 is the SHT31-D's SDA
+  #define PIN_I2C_SDA    43    // D6
+  #define PIN_I2C_SCL    44    // D7
+  #define PIN_STATUS_LED 21    // orange user LED, lit when the pin is low
+  #define STATUS_LED_ACTIVE_LOW 1
+  #define PIN_BUTTON     0     // BOOT button (on the board, not broken out)
 #elif defined(BOARD_ESP32_C3)
   #define MAX_CHANNELS   6
   // GPIO 2, 8, 9 are strapping pins on the C3: not used for outputs.

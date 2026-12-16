@@ -19,4 +19,3 @@ void engineStopStorm();
 void engineStatusJson(JsonObject o);
 void engineConfigChanged();                           // re-read cfg into the simulators / relay pin
 bool engineRelayOn();
-Mode engineMode();

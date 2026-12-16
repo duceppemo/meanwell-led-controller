@@ -27,8 +27,9 @@ A XIAO that does not show up on USB goes into download mode by holding **BOOT** 
 plug it in. Some touch panels need BOOT held while you tap RST (see
 [DISPLAY.md](DISPLAY.md)). Then set the controller up as in [WEB_UI.md](WEB_UI.md).
 
-The binaries for other boards (classic ESP32, C3 DevKit, S3) are not published: build them
-as below.
+The binaries for other boards (XIAO ESP32-S3, classic ESP32, C3 DevKit, S3 DevKit) are not
+published: build them as below. The XIAO ESP32-S3 has its own section,
+[Flashing a XIAO ESP32-S3](#flashing-a-xiao-esp32-s3).
 
 ## Toolchain
 
@@ -47,6 +48,7 @@ as below.
 | `esp32dev` (default) | classic ESP32 WROOM-32 | 8 channels |
 | `esp32dev-ble` | same | adds NimBLE Wi-Fi provisioning (+250 KB flash) |
 | `xiao-c3` | Seeed Studio XIAO ESP32-C3 | one board per driver: 1 channel enabled by default, 3 available, Invert ticked by default, knob on D2–D4, USB CDC console |
+| `xiao-s3` | Seeed Studio XIAO ESP32-S3 | drop-in for the XIAO C3: same D-pins, same defaults; orange user LED blinks the Wi-Fi state |
 | `esp32-c3` | ESP32-C3 DevKitM-1 | 6 channels, USB CDC console |
 | `esp32-s3` | ESP32-S3 DevKitC-1 | 8 channels, USB CDC console |
 
@@ -69,6 +71,52 @@ them.
 **Updating a board that runs firmware from before 2026-12:** flash the firmware first and
 let it boot once before uploading the web UI. That first boot moves the settings from
 LittleFS into NVS; uploading the UI first would overwrite them before they are moved.
+
+### Flashing a XIAO ESP32-S3
+
+The XIAO ESP32-S3 fits the same perfboard, PCB and enclosure as the XIAO C3. The firmware
+keeps every function on the same D-pin, so nothing is rewired: channels D1/D5/D10, knob
+D2/D3/D4, SHT31-D on D6 (SDA) and D7 (SCL). Only the GPIO numbers behind them differ (see
+the pin map in [HARDWARE.md](HARDWARE.md#default-pin-maps)).
+
+1. Screw the u.FL antenna that comes with the board onto its connector. Without it Wi-Fi
+   barely reaches across a room.
+2. Plug the board into USB with a data cable. It shows up as a serial port (USB VID 303A).
+   On Windows, `pio device list` shows it as "USB Serial Device (COMx)".
+3. Flash the firmware, then the web UI:
+
+   ```sh
+   pio run -e xiao-s3 -t upload   --upload-port COMx   # /dev/ttyACM0 on Linux
+   pio run -e xiao-s3 -t uploadfs --upload-port COMx
+   ```
+
+4. If the upload cannot connect, put the board in download mode by hand: hold **B** (BOOT),
+   press and release **R** (RESET), then release B and run the upload again. Unplugging the
+   board and plugging it back in while holding B also works. After a download-mode flash,
+   press R once to start the new firmware.
+5. Open the serial console with `pio device monitor -e xiao-s3` and set the controller up
+   as in [WEB_UI.md](WEB_UI.md). The orange LED blinks fast while the setup network
+   `LEDctrl-xxxx` is up, slowly while it joins your Wi-Fi, and flashes briefly every
+   3 s once connected.
+
+Later updates go over Wi-Fi as for any board: System → Firmware update with
+`.pio/build/xiao-s3/firmware.bin`, or `pio run -e xiao-s3 -t upload --upload-port
+ledctrl-xxxx.local`.
+
+To flash without PlatformIO, build once and use the files in `.pio/build/xiao-s3/`:
+
+```sh
+esptool --chip esp32s3 write-flash 0x0 firmware.factory.bin
+esptool --chip esp32s3 write-flash 0x3D0000 littlefs.bin
+```
+
+The S3 has 8 MB of flash, but the build uses the same 4 MB partition table as the C3, so
+the web UI goes to the same offset and the two boards behave alike.
+
+**Backups from a XIAO C3:** restoring one onto an S3 copies the C3's GPIO numbers, which are
+different D-pins on the S3 (GPIO 21, the C3's SDA, is the S3's LED). Restore it, then check
+the pins in Settings → Channels, Knob and Sensors, or use *Factory reset* and enter the
+schedules again.
 
 ### Windows note
 
@@ -128,7 +176,7 @@ its settings screen. Bump them before publishing a release binary.
 The firmware itself has no on-host tests; the compile check for every target is
 
 ```sh
-pio run -e esp32dev -e esp32dev-ble -e xiao-c3 -e esp32-c3 -e esp32-s3
+pio run -e esp32dev -e esp32dev-ble -e xiao-c3 -e xiao-s3 -e esp32-c3 -e esp32-s3
 ```
 
 (from PowerShell on Windows, see the note above).

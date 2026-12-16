@@ -64,13 +64,30 @@ bool wifiCloseAP() {
   return true;
 }
 
+static bool s_staIdle = false;   // STA stopped between retries while the setup network is up
+
 static void beginSTA() {
   if (!cfg.ssid[0]) return;
   WiFi.setHostname(cfg.hostname);
   s_lastReason = 0;
+  WiFi.setAutoReconnect(true);   // retries within this attempt (first AUTH_FAIL, lost beacons)
   WiFi.begin(cfg.ssid, cfg.pass);
   s_staAttemptAt = millis();
+  s_staIdle = false;
   log_i("connecting to %s", cfg.ssid);
+}
+
+// The core's auto-reconnect retries at once and for ever on "network not found": each try
+// scans every channel, and the setup network hops along and drops the phone on it. Between
+// attempts, while the setup network is up, the STA is stopped and STA_RETRY decides when to
+// try again. The credentials stay in cfg.
+static void idleSTA() {
+  if (s_staIdle) return;
+  uint8_t reason = s_lastReason;
+  WiFi.setAutoReconnect(false);
+  WiFi.disconnect(false, false);   // ASSOC_LEAVE: the core does not reconnect after it
+  s_lastReason = reason;           // keep the failure reason for the setup page
+  s_staIdle = true;
 }
 
 void wifiBegin() {
@@ -102,6 +119,7 @@ void wifiLoop() {
   } else {
     if (s_connectedAt) { s_connectedAt = 0; s_staAttemptAt = millis(); log_w("STA link lost"); }  // grace period before AP
     if (!s_ap && (!cfg.ssid[0] || millis() - s_staAttemptAt > STA_TIMEOUT)) wifiStartAP();
+    if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_TIMEOUT) idleSTA();
     // retrying scans other channels and drops phones on the AP for a moment: wait while
     // someone is connected to it (probably configuring the board)
     if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_RETRY) {
@@ -147,7 +165,7 @@ void wifiStatusJson(JsonObject o) {
   // (the network name is compared because the old link can still read as up for a moment
   // after new credentials are saved)
   const char* state = wifiConnected() && WiFi.SSID() == cfg.ssid ? "connected" : !cfg.ssid[0] ? "none"
-                    : millis() - s_staAttemptAt < STA_TIMEOUT ? "connecting" : "failed";
+                    : !s_staIdle && millis() - s_staAttemptAt < STA_TIMEOUT ? "connecting" : "failed";
   o["state"] = state;
   if (!strcmp(state, "failed")) o["reason"] = reasonText(s_lastReason);
   o["attempt"] = s_attempt;

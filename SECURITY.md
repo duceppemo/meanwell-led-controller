@@ -13,7 +13,12 @@ The controller and the panel are meant for a trusted home network. By design:
   the lights and settings, and update the firmware;
 - updates over Wi-Fi (ArduinoOTA and the web upload) have no password on the controller; the
   panel's are optional (see [docs/DISPLAY.md](docs/DISPLAY.md));
-- the fallback access point is open unless you set its password.
+- the fallback access point is open unless you set its password;
+- in the optional `esp32dev-ble` build, Wi-Fi details can be sent over Bluetooth by anyone in
+  range, but only while that access point is up.
+
+A firmware update that does not come up properly (no Wi-Fi and no access point within about
+a minute, or a crash) is rolled back to the previous version at the next restart.
 
 The protections that do exist, and how to set the device up safely, are in the Security
 section of [docs/WEB_UI.md](docs/WEB_UI.md#security). Never expose a controller to the

@@ -23,7 +23,7 @@ body:
     attributes:
       label: Firmware version
       description: System tab or `fw` in /api/status; for the panel, its settings screen.
-      placeholder: "0.3.0"
+      placeholder: "0.3.5"
     validations:
       required: true
   - type: input

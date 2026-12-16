@@ -67,13 +67,15 @@ Wi-Fi password in clear text. Mitigations:
   another site cannot add without the board's consent), and requests whose `Host` is not
   the board's IP or hostname are refused, which stops DNS-rebinding tricks.
 - ArduinoOTA (port 3232) is enabled without a password once on Wi-Fi.
-- In the `esp32dev-ble` build anyone in Bluetooth range can set new Wi-Fi credentials.
+- In the `esp32dev-ble` build, Wi-Fi details sent over Bluetooth are only accepted while the
+  setup access point is up (first start, lost network, or *Start access point*).
 
 ## REST API
 
 All endpoints return JSON. `GET` reads; `POST` writes a JSON body and **requires**
-`Content-Type: application/json`. The endpoints without a body (`/api/wifi/ap`,
-`/api/reboot`, `/api/factory`) and the multipart `/api/update` need an
+`Content-Type: application/json` exactly: a parameter such as `; charset=utf-8` is not
+accepted and gets 415. The endpoints without a body (`/api/wifi/ap`,
+`/api/wifi/apclose`, `/api/reboot`, `/api/factory`) and the multipart `/api/update` need an
 `X-Requested-With` header instead (any value). Use the board's IP or `ledctrl-xxxx.local`
 as the host: other host names are refused with 403.
 
@@ -90,7 +92,7 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 |---|---|
 | `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
-| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use and AP passwords of 1–7 characters are refused (the old value stays). `units{clock:"24h"\|"12h", temp:"C"\|"F"}` only changes how the web UI and the touch panel show values: the API always uses 24-hour time and °C, thermal protection settings and `/api/sensors` included. |
+| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use, the BOOT button's and status LED's pins, a pin already used by another function (an enabled channel, relay, knob, I2C, 1-Wire; a disabled channel's pin is free), a hostname that is not 1–31 of `A–Z a–z 0–9 -` without a leading or trailing `-`, and AP passwords of 1–7 characters are refused (the old value stays). A changed hostname keeps working alongside the old one until the next reboot, so the page that saved it is not locked out. `units{clock:"24h"\|"12h", temp:"C"\|"F"}` only changes how the web UI and the touch panel show values: the API always uses 24-hour time and °C, thermal protection settings and `/api/sensors` included. |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
 | `POST /api/profiles` | same shape, replaces all profiles |
 | `POST /api/profiles/active` | `{"index": 1}` |
@@ -138,3 +140,5 @@ sensor:
 With the `esp32dev-ble` environment the controller advertises as its hostname with
 service `0xFFF0`. Using nRF Connect or similar: write the SSID to `0xFFF1`, the password
 to `0xFFF2`, then any byte to `0xFFF3`. `0xFFF4` notifies the Wi-Fi status JSON every 2 s.
+Writes are only accepted while the setup access point is up, and the SSID and password are
+cleared after each connect attempt, so send both every time.

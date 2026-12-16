@@ -22,7 +22,7 @@ per-channel formula.
 
 ### Wiring
 
-![Wiring: a 5 V supply powers the ESP32; each PWM GPIO drives a 1 kΩ base resistor into an NPN transistor whose collector goes to the driver's DIM+ and emitter to DIM- and ESP32 ground, with a 10 kΩ pull-up from base to 3.3 V so the driver sits at 0 % while the GPIO floats at boot and an optional 10 kΩ pull-up from DIM+ to 12 V for sharper edges; a DS18B20 with 4.7 kΩ pull-up on the 1-Wire pin; an optional relay on another GPIO breaks the drivers' AC line; the driver's +V/-V feeds the LED fixture](docs/images/wiring_diagram.svg)
+![Wiring: a 5 V supply powers the ESP32; each PWM GPIO drives a 1 kΩ base resistor into an NPN transistor whose collector goes to the driver's DIM+ and emitter to DIM- and ESP32 ground, with a 10 kΩ pull-up from base to 3.3 V so the driver sits at 0 % while the GPIO floats at boot and an optional 10 kΩ pull-up from DIM+ to 10 V for sharper edges; a DS18B20 with 4.7 kΩ pull-up on the 1-Wire pin; an optional relay on another GPIO breaks the drivers' AC line; the driver's +V/-V feeds the LED fixture](docs/images/wiring_diagram.svg)
 
 Mean Well's DIM+ / DIM- input accepts a **10 V PWM signal at 100 Hz – 3 kHz**, and the
 driver itself sources about 100 µA into DIM+. One NPN (or small MOSFET) per channel in
@@ -77,11 +77,17 @@ the same REST API as the web UI, so the controllers need no change. See
   network is lost, mDNS (`ledctrl-xxxx.local`, unique per board), optional BLE provisioning build
 - REST API for everything (Home Assistant RESTful integration, Node-RED, curl), browser
   OTA for firmware and UI, ArduinoOTA, one-file backup and restore
-- Builds for the Seeed XIAO ESP32-C3 (one board per driver), classic ESP32, ESP32-C3
-  DevKit and ESP32-S3; Node unit tests for the UI's curve math
+- Builds for the Seeed XIAO ESP32-C3 (one board per driver), the XIAO ESP32-S3 as a
+  drop-in replacement ([flashing it](docs/BUILD.md#flashing-a-xiao-esp32-s3)), classic
+  ESP32, ESP32-C3 DevKit and ESP32-S3 DevKit; Node unit tests for the UI's curve math
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the market survey behind these choices and
 the ideas not implemented yet.
+
+**Tested on hardware so far:** XIAO ESP32-C3 controllers driving Mean Well XLG and HLG
+drivers through the open-collector stage (option A, with a 2N7000 or a 2N3904), the KY-040
+knob, and both touch panel versions. **Not tested yet:** DS18B20 thermal protection, the
+relay output, a real SHT31-D, the PCB (not fabricated yet) and the new XIAO ESP32-S3 build.
 
 ## Documentation
 

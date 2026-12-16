@@ -6,10 +6,11 @@
 
 static OneWire* s_ow = nullptr;
 static DallasTemperature* s_ds = nullptr;
-static bool s_present = false, s_pending = false;
+static bool s_present = false, s_pending = false, s_saw85 = false;
 static float s_local = NAN, s_extT = NAN, s_extH = NAN;
 static uint32_t s_lastReq = 0, s_extAt = 0;
 static const uint32_t EXT_STALE_MS = 600000, READ_EVERY_MS = 10000;
+static bool extFresh();
 
 // ---- SHT31-D: single-shot reads, high repeatability, no clock stretching (so a long
 // cable or a missing sensor never holds the bus). Plain Wire, no library.
@@ -95,6 +96,7 @@ static void shtLoop(uint32_t now) {
 
 void sensorsLoop() {
   uint32_t now = millis();
+  extFresh();   // drops a stale external value
   shtLoop(now);
   if (!s_ds) return;
   if (!s_pending && now - s_lastReq > READ_EVERY_MS) {
@@ -102,12 +104,22 @@ void sensorsLoop() {
   } else if (s_pending && now - s_lastReq > 800) {
     s_pending = false;
     float t = s_ds->getTempCByIndex(0);
-    if (t == DEVICE_DISCONNECTED_C || t < -50 || t > 125) { s_local = NAN; s_present = false; }
-    else { s_local = t; s_present = true; }
+    if (t == DEVICE_DISCONNECTED_C || t < -50 || t > 125) { s_local = NAN; s_present = false; s_saw85 = false; }
+    else if (t == 85.0f && !s_saw85 && !(s_local >= 80.0f)) {
+      // 85.0 is the DS18B20's power-on value (brown-out, conversion not run): only believe
+      // it when the next reading says the same or the sensor was already that hot.
+      s_saw85 = true;
+    } else { s_local = t; s_present = true; s_saw85 = (t == 85.0f); }
   }
 }
 
-static bool extFresh() { return millis() - s_extAt < EXT_STALE_MS; }
+// Cleared once stale, so millis() wrapping round (49.7 days) cannot make it fresh again.
+static bool extFresh() {
+  if (isnan(s_extT) && isnan(s_extH)) return false;
+  if (millis() - s_extAt < EXT_STALE_MS) return true;
+  s_extT = s_extH = NAN;
+  return false;
+}
 
 bool  sensorLocalPresent() { return !isnan(s_shtT) || s_present; }
 float sensorTemperature() {
@@ -120,6 +132,13 @@ float sensorHumidity() {
   if (!isnan(s_shtH)) return s_shtH;
   if (!isnan(s_extH) && extFresh()) return s_extH;
   return NAN;
+}
+float sensorProtectionTemperature() {
+  float t = NAN;
+  if (!isnan(s_shtT)) t = s_shtT;
+  if (!isnan(s_local) && (isnan(t) || s_local > t)) t = s_local;
+  if (extFresh() && !isnan(s_extT) && (isnan(t) || s_extT > t)) t = s_extT;
+  return t;
 }
 const char* sensorSource() {
   if (!isnan(s_shtT)) return "sht31";

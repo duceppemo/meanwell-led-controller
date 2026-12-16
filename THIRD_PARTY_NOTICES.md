@@ -2,8 +2,8 @@
 
 This project's own code, documentation, drawings and enclosure files are under the
 [MIT licence](LICENSE). The firmware binaries also contain the libraries below, each under
-its own licence. PlatformIO downloads them when you build; the versions are pinned in
-`platformio.ini` and `display/platformio.ini`.
+its own licence. PlatformIO downloads them when you build: the controller's `platformio.ini` gives version
+ranges (`^x.y.z`), `display/platformio.ini` exact versions.
 
 | Library | Used by | Licence |
 |---|---|---|
@@ -20,6 +20,16 @@ its own licence. PlatformIO downloads them when you build; the versions are pinn
 The LGPL libraries are linked statically. Their source, and this project's full source
 needed to rebuild and relink the firmware with a modified version of them, are public:
 see [docs/BUILD.md](docs/BUILD.md).
+
+## PCB libraries
+
+The KiCad project in `hardware/pcb/` uses symbols, footprints and 3D models from the
+[KiCad libraries](https://www.kicad.org/libraries/license/), under CC-BY-SA 4.0 with an
+exception that leaves designs made with them under their own licence.
+`hardware/pcb/meanwell_led_controller.pretty/R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard.kicad_mod`
+is a modified copy of the KiCad footprint of the same name without `_PadCourtyard`, from
+`Resistor_THT.pretty` (narrower courtyard at the lead ends), and stays under CC-BY-SA 4.0
+with that exception.
 
 ## 3D models
 

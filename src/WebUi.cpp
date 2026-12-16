@@ -6,6 +6,7 @@
 #include <Update.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <esp_ota_ops.h>
 #include "Config.h"
 #include "Schedule.h"
 #include "Channels.h"
@@ -31,9 +32,41 @@ enum : uint32_t {
 static uint32_t s_actions = 0;            // atomic access only: set by the web / BLE tasks
 static uint32_t s_actionAt = 0;
 static char s_newSsid[33], s_newPass[65];
-static bool s_updateOk = false;
-static String s_updateErr;
-static uint32_t s_updateLastAt = 0;        // last upload chunk, to clean up an abandoned upload
+static uint32_t s_updateLastAt = 0;        // last chunk of the running upload, to clean up an abandoned one
+static bool s_updateFs = false;            // the running upload writes the filesystem
+static char s_bootHost[33];                // hostname at boot: mDNS keeps announcing it until a restart
+static bool s_otaChecked = false;          // the running image has been confirmed (or needed no confirming)
+
+// Per-upload state, kept in the request (the server frees _tempObject with free()), so a
+// second or forbidden upload cannot disturb the one that owns Update.
+struct UploadState { bool owner; bool ok; char err[64]; };
+
+// A new OTA image boots "pending verify": the bootloader goes back to the previous image if
+// it restarts before the new one is confirmed. Confirmed once the web server has answered
+// a request that needed it (reboot, factory, next upload) or after 60 s with a network up.
+extern "C" bool verifyRollbackLater() { return true; }
+static void otaConfirm() {
+  if (s_otaChecked) return;
+  s_otaChecked = true;
+  esp_ota_img_states_t st;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+    esp_ota_mark_app_valid_cancel_rollback();
+    log_i("new firmware confirmed");
+  }
+}
+static void otaCheckLoop() {
+  if (s_otaChecked) return;
+  uint32_t t = millis();
+  if (t > 60000 && (wifiConnected() || wifiIsAP())) { otaConfirm(); return; }
+  if (t > 180000) {   // no network of any kind for 3 min: this image is broken
+    esp_ota_img_states_t st;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+      log_e("new firmware never brought up a network: rolling back");
+      esp_ota_mark_app_invalid_rollback_and_reboot();
+    }
+    s_otaChecked = true;
+  }
+}
 
 static void queue(uint32_t a) { __atomic_fetch_or(&s_actions, a, __ATOMIC_SEQ_CST); s_actionAt = millis(); }
 
@@ -46,16 +79,29 @@ void webQueueWifiConnect(const char* ssid, const char* pass) {
 
 // Requests must name this device in the Host header (its IP, hostname or hostname.local).
 // A web page that rebinds its own domain to the controller's IP sends its domain instead.
-static bool hostAllowed(AsyncWebServerRequest* r) {
+// The current hostname and the one from boot both count: after a rename, mDNS keeps
+// announcing the old name until the next restart, and the page is still open under it.
+static String hostOf(AsyncWebServerRequest* r) {
   String host = r->host();
   int colon = host.indexOf(':'); if (colon > 0) host = host.substring(0, colon);
   host.toLowerCase();
+  return host;
+}
+static bool isOwnName(const String& host) {
+  for (const char* n : { (const char*)cfg.hostname, (const char*)s_bootHost }) {
+    if (!n[0]) continue;
+    String hn = n; hn.toLowerCase();
+    if (host == hn || host == hn + ".local") return true;
+  }
+  return false;
+}
+static bool hostAllowed(AsyncWebServerRequest* r) {
+  String host = hostOf(r);
   if (host.length() == 0) return true;
   bool ip = true;
   for (size_t i = 0; i < host.length(); i++) if (!isdigit((unsigned char)host[i]) && host[i] != '.') { ip = false; break; }
   if (ip) return true;
-  String hn = cfg.hostname; hn.toLowerCase();
-  return host == hn || host == hn + ".local";
+  return isOwnName(host);
 }
 
 // State-changing requests need a JSON body or an X-Requested-With header. A form or link
@@ -100,48 +146,68 @@ static void statusJson(JsonObject o) {
   o["storageError"] = storageFailed();   // a settings / schedule save to NVS has failed since boot
 }
 
+// A request that reached the board through its setup network under a name that is not
+// the board's own: a phone's connectivity check or a page typed in by hand. Requests
+// from the home network are never redirected, even while the setup network lingers.
 static bool isCaptiveHost(AsyncWebServerRequest* req) {
   if (!wifiIsAP()) return false;
-  String host = req->host();
-  int colon = host.indexOf(':'); if (colon > 0) host = host.substring(0, colon);
-  if (host == WiFi.softAPIP().toString()) return false;
-  if (wifiConnected() && host == WiFi.localIP().toString()) return false;   // LAN client while the AP lingers
-  return host != String(cfg.hostname) && host != String(cfg.hostname) + ".local";
+  if (req->client() && req->client()->localIP() != WiFi.softAPIP()) return false;
+  String host = hostOf(req);
+  if (host.length() == 0 || host == WiFi.softAPIP().toString()) return false;
+  return !isOwnName(host);
 }
 
 // ---------- OTA ----------
+static void uploadFail(UploadState* u, const char* msg) { if (u && !u->err[0]) strlcpy(u->err, msg, sizeof(u->err)); }
+
 static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, size_t index, uint8_t* data, size_t len, bool final) {
-  s_updateLastAt = millis();
-  if (index == 0 && !(hostAllowed(req) && req->hasHeader("X-Requested-With"))) {
-    s_updateOk = false; s_updateErr = "forbidden"; return;   // checked here: the body arrives before any handler runs
-  }
   if (index == 0) {
+    if (!req->_tempObject) req->_tempObject = calloc(1, sizeof(UploadState));
+    UploadState* u = (UploadState*)req->_tempObject;
+    if (!u) return;
+    // checked here: the body arrives before the middleware and the handler run
+    if (!(hostAllowed(req) && req->hasHeader("X-Requested-With"))) return uploadFail(u, "forbidden");
     bool fs = (req->hasParam("type") && req->getParam("type")->value() == "fs") || filename.indexOf("littlefs") >= 0;
-    s_updateOk = false; s_updateErr = "";
+    // a live upload sends chunks continuously: one silent for 5 s was abandoned
+    if (Update.isRunning() && millis() - s_updateLastAt > 5000) {
+      log_w("OTA: dropping an abandoned upload");
+      Update.abort();
+      if (s_updateFs && !fs) queue(ACT_REMOUNT_FS);
+    }
+    if (Update.isRunning()) return uploadFail(u, "another upload is in progress");
+    if (fs && len && data[0] == 0xE9) return uploadFail(u, "this is a firmware image, not a web UI image");
     log_i("OTA start: %s (%s)", filename.c_str(), fs ? "filesystem" : "firmware");
-    if (Update.isRunning()) Update.abort();          // a previous upload that never finished
+    otaConfirm();   // the running image works well enough to take this upload
     if (fs) LittleFS.end();
     if (!Update.begin(UPDATE_SIZE_UNKNOWN, fs ? U_SPIFFS : U_FLASH)) {
-      s_updateErr = Update.errorString(); if (fs) queue(ACT_REMOUNT_FS); return;
+      uploadFail(u, Update.errorString()); if (fs) queue(ACT_REMOUNT_FS); return;
     }
+    u->owner = true; s_updateFs = fs;
   }
-  if (s_updateErr.length()) return;
+  UploadState* u = (UploadState*)req->_tempObject;
+  if (!u || !u->owner || u->err[0]) return;
+  s_updateLastAt = millis();
   if (len && Update.write(data, len) != len) {
-    s_updateErr = Update.errorString(); Update.abort(); queue(ACT_REMOUNT_FS); return;
+    uploadFail(u, Update.errorString()); Update.abort(); queue(ACT_REMOUNT_FS); return;
   }
   if (final) {
-    if (Update.end(true)) { s_updateOk = true; log_i("OTA done (%u bytes)", (unsigned)(index + len)); }
-    else { s_updateErr = Update.errorString(); queue(ACT_REMOUNT_FS); }
+    if (Update.end(true)) { u->ok = true; log_i("OTA done (%u bytes)", (unsigned)(index + len)); }
+    else { uploadFail(u, Update.errorString()); queue(ACT_REMOUNT_FS); }
   }
 }
 
 void webBegin() {
+  strlcpy(s_bootHost, cfg.hostname, sizeof(s_bootHost));
+
   // Runs before every handler: reject foreign hosts and cross-site writes, and hold the
   // state lock so handlers never change cfg / profiles while loop() reads them.
   server.addMiddleware([](AsyncWebServerRequest* r, ArMiddlewareNext next) {
     if (r->url().startsWith("/api/")) {
       if (!hostAllowed(r)) { r->send(403, "application/json", "{\"ok\":false,\"error\":\"unknown host\"}"); return; }
       if (!callerAllowed(r)) { r->send(403, "application/json", "{\"ok\":false,\"error\":\"missing X-Requested-With header\"}"); return; }
+    } else if (isCaptiveHost(r)) {
+      // the page would load under a foreign name and every API call would get 403
+      r->redirect("http://" + WiFi.softAPIP().toString() + "/"); return;
     }
     StateGuard g;
     next();
@@ -304,7 +370,18 @@ void webBegin() {
     r->send(res);
   });
   auto* hRestore = new AsyncCallbackJsonWebHandler("/api/restore", [](AsyncWebServerRequest* r, JsonVariant& json) {
-    if (json["config"].is<JsonObjectConst>()) { configFromJson(json["config"].as<JsonObjectConst>()); queue(ACT_APPLY_CONFIG | ACT_SAVE_CONFIG | ACT_TIME_APPLY); }
+    if (json["config"].is<JsonObjectConst>()) {
+      char oldSsid[sizeof(cfg.ssid)], oldPass[sizeof(cfg.pass)];
+      strlcpy(oldSsid, cfg.ssid, sizeof(oldSsid)); strlcpy(oldPass, cfg.pass, sizeof(oldPass));
+      configFromJson(json["config"].as<JsonObjectConst>());
+      queue(ACT_APPLY_CONFIG | ACT_SAVE_CONFIG | ACT_TIME_APPLY);
+      // other Wi-Fi details: join that network now, as a save on the Wi-Fi page does,
+      // so the status matches the saved network (it falls back to the setup network if it fails)
+      if (cfg.ssid[0] && (strcmp(oldSsid, cfg.ssid) || strcmp(oldPass, cfg.pass))) {
+        strlcpy(s_newSsid, cfg.ssid, sizeof(s_newSsid)); strlcpy(s_newPass, cfg.pass, sizeof(s_newPass));
+        queue(ACT_WIFI_CONNECT);
+      }
+    }
     if (json["profiles"].is<JsonObjectConst>()) { profilesFromJson(json["profiles"].as<JsonObjectConst>()); queue(ACT_SAVE_PROFILES); }
     sendOk(r);
   });
@@ -316,8 +393,10 @@ void webBegin() {
   server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* r) { queue(ACT_REBOOT); sendOk(r); });
   server.on("/api/factory", HTTP_POST, [](AsyncWebServerRequest* r) { queue(ACT_FACTORY); sendOk(r); });
   server.on("/api/update", HTTP_POST, [](AsyncWebServerRequest* r) {
-    if (s_updateOk) { queue(ACT_REBOOT); sendOk(r); }
-    else sendErr(r, 500, s_updateErr.length() ? s_updateErr.c_str() : "upload failed");
+    UploadState* u = (UploadState*)r->_tempObject;
+    if (u && u->ok) { queue(ACT_REBOOT); sendOk(r); }
+    else if (u && !strcmp(u->err, "another upload is in progress")) sendErr(r, 409, u->err);
+    else sendErr(r, 500, u && u->err[0] ? u->err : u ? "upload failed" : "no file received");
   }, onUpdateBody);
 
   // ---- captive portal probes
@@ -335,7 +414,14 @@ void webBegin() {
   server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache");
 
   server.onNotFound([](AsyncWebServerRequest* r) {
-    if (r->url().startsWith("/api/")) { sendErr(r, 404, "not found"); return; }
+    if (r->url().startsWith("/api/")) {
+      // the JSON handlers only match this exact Content-Type: say so instead of "not found"
+      String ct = r->contentType();
+      if ((r->method() == HTTP_POST || r->method() == HTTP_PUT) && ct.length() && !ct.equalsIgnoreCase("application/json")) {
+        sendErr(r, 415, "Content-Type must be exactly application/json (no charset)"); return;
+      }
+      sendErr(r, 404, "not found"); return;
+    }
     if (isCaptiveHost(r)) { r->redirect("http://" + WiFi.softAPIP().toString() + "/"); return; }
     if (!LittleFS.exists("/www/index.html")) {
       // minimal page with an upload form, so a lost or half-written UI can be put back from a browser
@@ -362,17 +448,21 @@ void webBegin() {
 void webRequestFactoryReset() { queue(ACT_FACTORY); }
 
 void webLoop() {
+  otaCheckLoop();
   // an upload the client abandoned never gets its final chunk: free Update and remount the UI
   if (Update.isRunning() && millis() - s_updateLastAt > 30000) {
     log_w("OTA upload abandoned");
     Update.abort();
-    if (!LittleFS.begin(false)) log_e("LittleFS remount failed");
+    if (s_updateFs && !LittleFS.begin(false)) log_e("LittleFS remount failed");
   }
   if (!__atomic_load_n(&s_actions, __ATOMIC_SEQ_CST)) return;
   if (millis() - s_actionAt < 150) return;   // let the HTTP response go out first
   uint32_t a = __atomic_exchange_n(&s_actions, 0, __ATOMIC_SEQ_CST);
   StateGuard guard;
 
+  // a restart asked for through the web server (or the button) proves the image works:
+  // confirm it first, or the bootloader would go back to the previous firmware
+  if (a & (ACT_FACTORY | ACT_REBOOT)) otaConfirm();
   if (a & ACT_FACTORY) {
     log_w("factory reset");
     configErase();                 // settings, Wi-Fi credentials and schedules (NVS)

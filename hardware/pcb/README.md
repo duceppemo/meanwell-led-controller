@@ -10,7 +10,7 @@ in from the right edge, so the wire ends go into it without hitting the enclosur
 sockets, as here (v9's opening was 8.5 mm lower, for a XIAO soldered to the board). All the
 parts are through-hole, for hand-soldering.
 
-![The assembled board in 3D: XIAO sockets at the top left, knob header J4 at the left edge, R1 to R3, Q1, terminal J2 at the top right, set back from the edge, and sensor header J3 at the bottom](render_3d.png)
+![The assembled board in 3D: XIAO sockets at the top left, knob header J4 at the left edge, R1 and R2 lying, R3 to R5 standing, Q1, terminal J2 at the top right, set back from the edge, and sensor header J3 at the bottom](render_3d.png)
 
 | File | What it is |
 |---|---|
@@ -32,7 +32,7 @@ standard options are fine:
 - 60 × 40 mm. Tracks are 0.3 mm or wider, with 0.2 mm clearance or more; the ground pour
   keeps 0.5 mm from pads, the board edge and the screw heads.
 - Silkscreen text is 1.0 mm high with 0.15 mm strokes.
-- Drills: 34 plated holes of 0.8, 1.0 and 1.3 mm, and 4 unplated 2.2 mm mounting holes
+- Drills: 38 plated holes of 0.8, 1.0 and 1.3 mm, and 4 unplated 2.2 mm mounting holes
 
 Makers usually sell five boards as their minimum order.
 
@@ -45,7 +45,8 @@ except that the PCB replaces the perfboard and the insulated wire W1 is no longe
 |---|---|
 | U1 | XIAO ESP32-C3, on two 1 × 7 female headers (2.54 mm, 8.5 mm tall) |
 | Q1 | BC547B, TO-92 |
-| R1, R2, R3 | 1 kΩ, 10 kΩ, 4.7 kΩ, ¼ W |
+| R1, R2 | 1 kΩ, 10 kΩ, ¼ W, lying flat |
+| R3, R4, R5 | 4.7 kΩ, 4.7 kΩ, 47 Ω, ¼ W, standing on end: SDA and SCL pull-ups, and the sensor's 3.3 V feed |
 | J2 | screw terminal, 2 positions, 5.08 mm (Phoenix 1729128, an MKDSN 1,5; the footprint's outline is the slightly deeper MKDS 1,5, with the same pins) |
 | J3 | straight male header, 4 pins |
 | J4 | straight male header, 5 pins |
@@ -53,9 +54,11 @@ except that the PCB replaces the perfboard and the insulated wire W1 is no longe
 
 ## Assembly
 
-1. Solder the resistors first. R1 is 1 kΩ, R2 is 10 kΩ, R3 is 4.7 kΩ; the silkscreen gives
-   each value (1k, 10k, 4k7). R1 and R2 fit each other's holes, so check before soldering:
-   swapped, they keep the light off.
+1. Solder the resistors first. R1 is 1 kΩ and R2 is 10 kΩ, lying flat; the silkscreen gives
+   each value (1k, 10k). R1 and R2 fit each other's holes, so check before soldering:
+   swapped, they keep the light off. R3 and R4 (4.7 kΩ) and R5 (47 Ω) stand on end, with the
+   body in the silkscreen circle and the other lead bent over its top; their values are listed
+   on the silkscreen to their left. Keep them upright: they stand next to each other.
 2. Fit Q1 as the silkscreen shows: flat face toward the USB edge, so the pins read E B C from
    left to right, as printed above them. The holes are 2.54 mm apart, so spread its legs slightly. A 2N3904 also fits,
    turned round with its flat face toward the bottom edge, because its pins run the other way.
@@ -84,13 +87,14 @@ Differences from the perfboard:
 - **ERC:** no violations.
 - **Netlist:** the parts list and placement in `gen_pcb.py` match the perfboard drawing's
   own (`docs/images/gen_perfboard.py`) hole for hole, and the schematic's netlist matches
-  them pin for pin: 28 connected pins on 10 nets.
+  them pin for pin: 32 connected pins on 11 nets.
 - **Placement:** every pad lands in its perfboard hole, within 0.001 mm.
 - **DRC:** no violations, including the check that the board matches the schematic. It runs
   on the saved board, with the ground pour exactly as it goes into the Gerbers. The board also
   has no-parts zones where the RJ12 keystone and the probe's TRRS jack reach over it.
 
-If ERC or DRC finds anything, the script still writes the files, then exits with an error.
+If ERC or DRC finds anything, the script stops before the exports, so `fab/`, the STEP model
+and the renders keep their last good version, and it exits with an error.
 
 The enclosure's generator, [gen_enclosure.py](../enclosure/gen_enclosure.py), places this
 board's STEP model on the base's bosses and checks it against the enclosure and stand-ins for

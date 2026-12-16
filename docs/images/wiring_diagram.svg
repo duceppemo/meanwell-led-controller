@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">
   <title>Wiring: ESP32 to Mean Well DIM+/DIM- through an open-collector stage</title>
-  <desc>An ESP32 dev board powered from a 5 V supply drives, per channel, a 1 kΩ base resistor into an NPN transistor whose collector goes to the driver's DIM+ and emitter to DIM- and ESP32 ground; a 10 kΩ pull-up from base to 3.3 V keeps the transistor on (driver at 0 %) while the GPIO floats at boot; an optional 10 kΩ pull-up from DIM+ to 12 V sharpens edges. A DS18B20 with a 4.7 kΩ pull-up to 3.3 V sits on the 1-Wire pin. An optional relay module on another GPIO breaks the drivers' AC line. The driver's +V/-V output feeds the LED fixture.</desc>
+  <desc>An ESP32 dev board powered from a 5 V supply drives, per channel, a 1 kΩ base resistor into an NPN transistor whose collector goes to the driver's DIM+ and emitter to DIM- and ESP32 ground; a 10 kΩ pull-up from base to 3.3 V keeps the transistor on (driver at 0 %) while the GPIO floats at boot; an optional 10 kΩ pull-up from DIM+ to 10 V sharpens edges. A DS18B20 with a 4.7 kΩ pull-up to 3.3 V sits on the 1-Wire pin. An optional relay module on another GPIO breaks the drivers' AC line. The driver's +V/-V output feeds the LED fixture.</desc>
   <defs>
     <style>
       .box{fill:#ffffff;stroke:#8c959f;stroke-width:1.2;rx:8}
@@ -73,7 +73,7 @@
   <circle class="node" cx="600" cy="152" r="2.5"/>
   <path class="dim" d="M720,130 L600,130 L600,470"/>
   <circle class="node" cx="600" cy="470" r="2.5"/>
-  <!-- optional 12 V pull-up on DIM+ -->
+  <!-- optional 10 V pull-up on DIM+ -->
   <circle class="node" cx="680" cy="100" r="2.5"/>
   <path class="opt" d="M680,100 L680,72"/>
   <rect class="comp" x="673" y="42" width="14" height="30" stroke-dasharray="4 3"/>

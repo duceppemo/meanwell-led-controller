@@ -1,4 +1,4 @@
-"""Generate docs/images/pin_maps.svg: header pinouts of the four supported boards
+"""Generate docs/images/pin_maps.svg: header pinouts of the five supported boards
 with the firmware's default role for each pin."""
 import sys
 from xml.sax.saxutils import escape
@@ -31,6 +31,18 @@ XIAO = dict(
     notes=['Front view, USB-C up. One channel (D1) enabled by default.',
            'Knob (rotary encoder) on D2–D4, its common pins to GND.',
            'No user LED. Attach the u.FL antenna.'],
+)
+XIAO_S3 = dict(
+    title='Seeed XIAO ESP32-S3', env='xiao-s3',
+    usb='top', module='ESP32-S3',
+    left=[pin('D0·IO1'), pin('D1·IO2', 'ch', 'CH1'), pin('D2·IO3', 'knob', 'knob A'),
+          pin('D3·IO4', 'knob', 'knob B'), pin('D4·IO5', 'knob', 'knob push'), pin('D5·IO6', 'ch', 'CH2'),
+          pin('D6·IO43', 'ow', 'SHT31 SDA')],
+    right=[pin('5V'), pin('GND'), pin('3V3'), pin('D10·IO9', 'ch', 'CH3'), pin('D9·IO8'),
+           pin('D8·IO7'), pin('D7·IO44', 'ow', 'SHT31 SCL')],
+    notes=['Front view, USB-C up. Same D-pins as the XIAO ESP32-C3.',
+           'BOOT (B) is on the board, GPIO 0. Orange LED on GPIO 21.',
+           'D6 is U0TXD: boot log at reset. Attach the u.FL antenna.'],
 )
 C3 = dict(
     title='ESP32-C3-DevKitM-1', env='esp32-c3',
@@ -106,8 +118,8 @@ def chip(x_right, y, label, role, align='right'):
     add(f'<rect x="{x:.1f}" y="{y-7.5:.1f}" width="{w:.1f}" height="15" rx="7.5" fill="{fill}" stroke="{stroke}" stroke-width="1"/>')
     text(f'{x + w/2:.1f}', f'{y+3.8:.1f}', label, 'chip', 'middle', tc)
 
-def panel(px, py, b, rows):
-    ph = TOP + rows * PITCH + 34 + 15 * len(b['notes'])
+def panel(px, py, b, rows, ph=None):
+    ph = ph or TOP + rows * PITCH + 34 + 15 * len(b['notes'])
     add(f'<rect class="panel" x="{px}" y="{py}" width="{PANEL_W}" height="{ph}" rx="8"/>')
     text(px + 16, py + 24, b['title'], 'h')
     text(px + PANEL_W - 16, py + 24, f"env: {b['env']}", 'env', 'end')
@@ -146,14 +158,14 @@ def panel(px, py, b, rows):
         text(px + 16, ny + 15 * k, note, 'note')
     return ph
 
-# layout
-rows1 = max(len(XIAO['left']), len(C3['left']))
-rows1 = 15
+# layout: the two XIAOs stacked on the left, beside the C3 DevKit; the big boards below
+rows_x = 7
 rows2 = 22
 X1, X2 = 25, 490
 Y1 = 64
 body = []
-h1 = TOP + rows1 * PITCH + 34 + 15 * 3
+hx = TOP + rows_x * PITCH + 34 + 15 * 3
+h1 = 2 * hx + 16
 Y2 = Y1 + h1 + 16
 h2 = TOP + rows2 * PITCH + 34 + 15 * 3
 LEG_Y = Y2 + h2 + 18
@@ -161,7 +173,7 @@ H = LEG_Y + 58
 
 add(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13">')
 add('<title>Default pin maps of the supported boards</title>')
-add('<desc>Header pinouts of the Seeed XIAO ESP32-C3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its default role in this firmware: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid (strapping, flash, USB, input only, PSRAM).</desc>')
+add('<desc>Header pinouts of the Seeed XIAO ESP32-C3, Seeed XIAO ESP32-S3, ESP32-C3-DevKitM-1, ESP32-DevKitC V4 and ESP32-S3-DevKitC-1, each pin tagged with its default role in this firmware: PWM channels, sensor (1-Wire or I2C), button, LEDs, UART, and pins to avoid (strapping, flash, USB, input only, PSRAM).</desc>')
 add('''<style>
   .panel{fill:#ffffff;stroke:#8c959f;stroke-width:1.2}
   .h{font-weight:600;font-size:15px;fill:#1f2328}
@@ -176,9 +188,9 @@ add(f'<rect width="{W}" height="{H}" fill="#f6f8fa" rx="12"/>')
 text(25, 38, 'Default pin maps', 'h', size=17)
 text(190, 38, 'header order as printed on each board; tags show the firmware default for that pin (all editable in Settings)', 's')
 
-# XIAO panel same height as C3 panel; centre its board vertically by using its own rows
-panel(X1, Y1, XIAO, rows1)
-panel(X2, Y1, C3, rows1)
+panel(X1, Y1, XIAO, rows_x)
+panel(X1, Y1 + hx + 16, XIAO_S3, rows_x)
+panel(X2, Y1, C3, 15, ph=h1)
 panel(X1, Y2, DEVKITC, rows2)
 panel(X2, Y2, S3, rows2)
 
