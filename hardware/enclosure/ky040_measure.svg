@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="760" viewBox="0 0 1040 760" font-family="system-ui, Segoe UI, sans-serif" font-size="13" fill="#1f2328">
+  <title>What KY_HEADER_X measures on a KY-040 module</title>
+  <desc>Two views of a KY-040 rotary encoder module. Seen from the knob side, the board has the encoder and its shaft at the right and a five-pin right-angle header at the left, a black plastic strip with the pins sticking out sideways. KY_HEADER_X is the distance from the centre of the shaft to the face of the plastic that the pins come out of: 14 mm on our module. Seen from the side, a cable socket pushed onto the pins stops against that face. To measure it, measure A from the round side of the shaft nearest the header to that face, and add 3 mm, half the 6 mm shaft.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>
+  </defs>
+  <rect width="1040" height="760" fill="#f6f8fa"/>
+  <text x="30" y="36" font-size="18" font-weight="600">KY-040 knob module: what KY_HEADER_X is</text>
+  <text x="30" y="58" fill="#57606a">Drawn to scale (10 px = 1 mm) with our module's 14 mm. Modules differ: measure yours.</text>
+
+  <!-- ============ VIEW 1: from the knob side ============ -->
+  <text x="30" y="98" font-size="15" font-weight="600">1. Looking at the module from the knob side</text>
+  <rect x="495" y="125" width="235" height="190" rx="6" fill="#1a6fb5" stroke="#0b4a80" stroke-width="2"/>
+  <circle cx="712" cy="143" r="15" fill="#f6f8fa" stroke="#0b4a80" stroke-width="1.5"/>
+  <circle cx="712" cy="297" r="15" fill="#f6f8fa" stroke="#0b4a80" stroke-width="1.5"/>
+  <!-- encoder body 12 x 12 -->
+  <rect x="580" y="160" width="120" height="120" rx="4" fill="#c9d1d9" stroke="#6e7781" stroke-width="1.5"/>
+  <!-- M7 bushing and 6 mm D-shaft (flat on top) -->
+  <circle cx="640" cy="220" r="35" fill="#d4a72c" stroke="#9a6700" stroke-width="1.5"/>
+  <path d="M 616,200 A 30 30 0 1 0 664,200 Z" fill="#eaeef2" stroke="#57606a" stroke-width="1.5"/>
+  <text x="662" y="180" font-size="10" fill="#57606a">flat</text>
+  <path d="M 630,220 H 650 M 640,210 V 230" stroke="#cf222e" stroke-width="1.5"/>
+  <!-- right-angle header: plastic strip, pins sticking out to the left -->
+  <g stroke="#b08800" stroke-width="6.4" stroke-linecap="butt">
+    <path d="M 440,169.2 H 525"/><path d="M 440,194.6 H 525"/><path d="M 440,220 H 525"/>
+    <path d="M 440,245.4 H 525"/><path d="M 440,270.8 H 525"/>
+  </g>
+  <rect x="500" y="156.5" width="25" height="127" fill="#24292f"/>
+  <g font-size="10" fill="#ffffff" font-family="Consolas, monospace">
+    <text x="531" y="173">CLK</text><text x="531" y="198">DT</text><text x="531" y="224">SW</text>
+    <text x="531" y="249">+</text><text x="531" y="275">GND</text>
+  </g>
+  <text x="429" y="150" text-anchor="end" font-size="12" fill="#57606a">header pins</text>
+  <path d="M 431,146 L 455,165" stroke="#57606a" stroke-width="1"/>
+  <text x="429" y="312" text-anchor="end" font-size="12" fill="#57606a">black plastic</text>
+  <text x="429" y="327" text-anchor="end" font-size="12" fill="#57606a">of the header</text>
+  <path d="M 431,312 L 503,283" stroke="#57606a" stroke-width="1"/>
+
+  <!-- extension lines -->
+  <path d="M 500,120 V 395" stroke="#cf222e" stroke-width="1" stroke-dasharray="4 3"/>
+  <path d="M 640,95 V 395" stroke="#cf222e" stroke-width="1" stroke-dasharray="8 3 2 3"/>
+  <path d="M 610,95 V 215" stroke="#0969da" stroke-width="1" stroke-dasharray="4 3"/>
+  <!-- A: shaft edge to plastic face -->
+  <path d="M 502,108 H 608" stroke="#0969da" stroke-width="2" marker-start="url(#b)" marker-end="url(#b)"/>
+  <text x="555" y="102" text-anchor="middle" font-weight="600" fill="#0969da">A</text>
+  <!-- KY_HEADER_X: shaft centre to plastic face -->
+  <path d="M 502,385 H 638" stroke="#cf222e" stroke-width="2.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="570" y="376" text-anchor="middle" font-weight="700" fill="#cf222e">KY_HEADER_X</text>
+  <text x="570" y="408" text-anchor="middle" font-size="12" fill="#cf222e">14 mm on our module</text>
+  <text x="648" y="395" font-size="11" fill="#cf222e">shaft centre</text>
+  <text x="495" y="352" text-anchor="end" font-size="11" fill="#cf222e">face the pins</text>
+  <text x="495" y="366" text-anchor="end" font-size="11" fill="#cf222e">come out of</text>
+
+  <!-- ============ VIEW 2: side view ============ -->
+  <text x="30" y="450" font-size="15" font-weight="600">2. The same module from the side, with the cable plugged in</text>
+  <path d="M 640,470 V 690" stroke="#cf222e" stroke-width="1" stroke-dasharray="8 3 2 3"/>
+  <rect x="495" y="620" width="235" height="16" fill="#1a6fb5" stroke="#0b4a80" stroke-width="1.5"/>
+  <rect x="580" y="555" width="120" height="65" fill="#c9d1d9" stroke="#6e7781" stroke-width="1.5"/>
+  <rect x="605" y="485" width="70" height="70" fill="#d4a72c" stroke="#9a6700" stroke-width="1.5"/>
+  <rect x="610" y="470" width="60" height="15" fill="#eaeef2" stroke="#57606a" stroke-width="1.5"/>
+  <text x="684" y="515" font-size="11" fill="#57606a">bushing (goes through the front wall)</text>
+  <!-- header: plastic on the board, pins out to the left, bent down through the board -->
+  <path d="M 440,607 H 517 V 642" fill="none" stroke="#b08800" stroke-width="6.4"/>
+  <rect x="500" y="595" width="25" height="25" fill="#24292f"/>
+  <!-- cable socket, pushed on up to the plastic -->
+  <rect x="360" y="595" width="140" height="25" fill="#57606a" fill-opacity="0.35" stroke="#24292f" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="430" y="574" text-anchor="middle" font-size="11" fill="#57606a">cable socket, pushed on</text>
+  <text x="430" y="588" text-anchor="middle" font-size="11" fill="#57606a">until it stops at the plastic</text>
+  <path d="M 360,607 C 330,607 325,620 325,650" fill="none" stroke="#cf222e" stroke-width="3"/>
+  <path d="M 360,612 C 335,612 331,625 331,650" fill="none" stroke="#1a7f37" stroke-width="3"/>
+  <text x="321" y="672" text-anchor="middle" font-size="11" fill="#57606a">wires</text>
+  <path d="M 500,630 V 690" stroke="#cf222e" stroke-width="1" stroke-dasharray="4 3"/>
+  <path d="M 502,684 H 638" stroke="#cf222e" stroke-width="2.5" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text x="570" y="676" text-anchor="middle" font-weight="700" fill="#cf222e">KY_HEADER_X</text>
+
+  <!-- ============ how to measure ============ -->
+  <rect x="770" y="80" width="250" height="400" rx="8" fill="#ffffff" stroke="#8c959f"/>
+  <text x="786" y="106" font-size="15" font-weight="600">How to measure</text>
+  <g font-size="13">
+    <text x="786" y="134">1. Hold the module knob side up,</text>
+    <text x="802" y="152">as in view 1.</text>
+    <text x="786" y="180">2. With calipers, measure <tspan fill="#0969da" font-weight="600">A</tspan>:</text>
+    <text x="802" y="198">from the side of the shaft</text>
+    <text x="802" y="216">nearest the header (the round</text>
+    <text x="802" y="234">side, not the flat) to the</text>
+    <text x="802" y="252">face of the black plastic</text>
+    <text x="802" y="270">that the pins come out of.</text>
+    <text x="786" y="298">3. Add 3 mm (half of the</text>
+    <text x="802" y="316">6 mm shaft):</text>
+    <text x="802" y="342" font-weight="700" fill="#cf222e">KY_HEADER_X = A + 3</text>
+    <text x="786" y="376">Up to about 19 mm fits.</text>
+    <text x="786" y="394">Over that, raise KNOB_X</text>
+    <text x="786" y="412">by the difference.</text>
+    <text x="786" y="444" fill="#57606a">Our module: 14 mm,</text>
+    <text x="786" y="462" fill="#57606a">so A = 11 mm.</text>
+  </g>
+  <text x="30" y="736" font-size="12" fill="#57606a">Why it matters: the socket and the bend of its wires sit to the left of the plastic, toward the front-left screw post of the cover.</text>
+</svg>

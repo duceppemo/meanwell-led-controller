@@ -24,6 +24,7 @@ deeper and its openings suit the board on sockets.
 | `led_controller_enclosure_v10_assembly.step` | base, cover and the PCB's 3D model in place |
 | `gen_enclosure.py` | the generator, with a fit check |
 | `render_front.png`, `render_back.png`, `render_open.png` | the renders above (the XIAO is a plain block: it has no 3D model) |
+| `ky040_measure.svg` | how to measure the knob module's `KY_HEADER_X` (see [Fit check](#fit-check)) |
 | `led_controller_enclosure_v9.step` | the previous version, for reference only: it fits neither board as documented now (its USB opening is for a XIAO soldered to the board, and the knob's breakout would sit over the board) |
 
 | Part | Size | |
@@ -90,6 +91,8 @@ from the end without the header, encoder body 6.5 mm deep. The one number that m
 plastic on its header (the face the pins come out of): 14 mm on our module. Vendors'
 drawings disagree, so check yours. Up to about 19 mm fits; beyond that, raise `KNOB_X` by the
 difference.
+
+![KY_HEADER_X on a KY-040 module: seen from the knob side, the distance from the centre of the shaft to the face of the header's black plastic that the pins come out of, 14 mm on our module. Seen from the side, the cable socket pushed onto the pins stops against that face. To measure it, measure A with calipers from the round side of the shaft nearest the header to that face, then add 3 mm, half the 6 mm shaft](ky040_measure.svg)
 
 ## Changing it
 
