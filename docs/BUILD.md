@@ -3,13 +3,13 @@
 ## Prebuilt binaries (no compiling)
 
 Each [GitHub release](https://github.com/duceppemo/meanwell-led-controller/releases)
-has ready-made files for the XIAO ESP32-C3 controller and the touch panel:
+has ready-made files for the XIAO ESP32-C3 and XIAO ESP32-S3 controllers and the touch panel:
 
 | File | What it is | How to use it |
 |---|---|---|
-| `…-xiao-c3-factory.bin` | controller: bootloader, partition table and firmware in one image | first flash over USB, at offset **0x0** |
-| `…-xiao-c3-webui-littlefs.bin` | controller web UI | after the first flash: upload it on the page the controller shows, or flash at **0x3D0000** |
-| `…-xiao-c3-firmware.bin` | controller firmware only | updates: System → Firmware update in the web UI |
+| `…-xiao-c3-factory.bin`, `…-xiao-s3-factory.bin` | controller: bootloader, partition table and firmware in one image | first flash over USB, at offset **0x0** |
+| `…-xiao-c3-webui-littlefs.bin`, `…-xiao-s3-webui-littlefs.bin` | controller web UI | after the first flash: upload it on the page the controller shows, or flash at **0x3D0000** |
+| `…-xiao-c3-firmware.bin`, `…-xiao-s3-firmware.bin` | controller firmware only | updates: System → Firmware update in the web UI |
 | `led-panel-…-cyd-factory.bin` | touch panel, full image | first flash over USB, at offset **0x0** |
 | `led-panel-…-cyd-firmware.bin` | touch panel firmware only | updates over Wi-Fi (see [DISPLAY.md](DISPLAY.md)) |
 
@@ -18,18 +18,19 @@ browser flasher, [ESP Tool](https://espressif.github.io/esptool-js/) (Chrome or 
 connect, add the file at offset 0x0, then *Program*. With Python's `esptool`:
 
 ```sh
-esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.4-xiao-c3-factory.bin
-esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.4-xiao-c3-webui-littlefs.bin
-esptool --chip esp32 write-flash 0x0 led-panel-0.3.7-cyd-factory.bin
+esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.5-xiao-c3-factory.bin
+esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.5-xiao-c3-webui-littlefs.bin
+esptool --chip esp32s3 write-flash 0x0 meanwell-led-controller-0.3.5-xiao-s3-factory.bin
+esptool --chip esp32 write-flash 0x0 led-panel-0.3.8-cyd-factory.bin
 ```
 
 A XIAO that does not show up on USB goes into download mode by holding **BOOT** while you
 plug it in. Some touch panels need BOOT held while you tap RST (see
 [DISPLAY.md](DISPLAY.md)). Then set the controller up as in [WEB_UI.md](WEB_UI.md).
 
-The binaries for other boards (XIAO ESP32-S3, classic ESP32, C3 DevKit, S3 DevKit) are not
-published: build them as below. The XIAO ESP32-S3 has its own section,
-[Flashing a XIAO ESP32-S3](#flashing-a-xiao-esp32-s3).
+The XIAO ESP32-S3 files are published from 0.3.5 on; see
+[Flashing a XIAO ESP32-S3](#flashing-a-xiao-esp32-s3). The binaries for other boards
+(classic ESP32, C3 DevKit, S3 DevKit) are not published: build them as below.
 
 ## Toolchain
 
@@ -158,11 +159,12 @@ To publish a release:
 
 1. Bump `FW_VERSION` (`platformio.ini`) and / or `PANEL_VERSION` (`display/platformio.ini`),
    and add the changes to [CHANGELOG.md](../CHANGELOG.md).
-2. Build: `pio run -e xiao-c3`, `pio run -e xiao-c3 -t buildfs`, `pio run -d display -e cyd`.
+2. Build: `pio run -e xiao-c3 -e xiao-s3`, `pio run -e xiao-c3 -e xiao-s3 -t buildfs`,
+   `pio run -d display -e cyd`.
 3. Check the binaries for personal strings, for example
    `strings firmware.bin | grep -i <your user name>`: nothing should match.
 4. Attach `firmware.factory.bin`, `firmware.bin` and `littlefs.bin` from
-   `.pio/build/xiao-c3/`, and `firmware.factory.bin` and `firmware.bin` from
+   `.pio/build/xiao-c3/` and `.pio/build/xiao-s3/`, and `firmware.factory.bin` and `firmware.bin` from
    `display/.pio/build/cyd/`, renamed as in the table above.
 
 ## Versioning
