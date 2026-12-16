@@ -12,7 +12,8 @@ struct ChanState { char name[16]; bool enabled; float output, target, manual, ba
 struct CtrlStatus {
   bool valid;
   char name[32];       // device name ("LED Controller" unless renamed)
-  char hostname[32];   // e.g. ledctrl-a1b2: identifies a controller across IP changes
+  char hostname[32];   // e.g. ledctrl-a1b2: identifies a controller while its MAC is not known
+  char mac[18];        // wifi.mac ("E8:F6:0A:16:39:14"): tells controllers apart, even two with one hostname
   char mode[10];       // auto | manual | off | preview
   char source[6];      // knob | web (manual only)
   char profile[24];
@@ -68,6 +69,10 @@ void netSetMode(uint16_t id, const char* mode, uint32_t timeoutS = 0);
 // before the command is sent.
 void netSetManual(uint16_t id, const float* levels, int n);
 void netSetMaster(uint16_t id, float pct);
+// The last command that could not be delivered ("Command failed", "Manual not sent", ...):
+// copies its message and the id of the controller it was for, and returns a number that
+// changes with each new one (0 = none yet).
+uint32_t netLastError(char* out, size_t n, uint16_t* id);
 
 bool netSetOtaPassword(const String& pw);   // "" removes it; saved in NVS; the panel restarts
 bool netHasOtaPassword();

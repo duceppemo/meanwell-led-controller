@@ -42,11 +42,17 @@ async function api(path, body, method) {
   if (!r.ok) throw new Error((j && j.error) || r.statusText);
   return j;
 }
-function toast(msg, err) {
+function toast(msg, err, ms) {
   const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
-  clearTimeout(t._t); t._t = setTimeout(() => t.className = '', 2600);
+  clearTimeout(t._t); t._t = setTimeout(() => t.className = '', ms || 2600);
 }
 const fail = e => toast(e.message || String(e), true);
+// a save the controller took, but with parts refused (a pin already in use, a bad hostname)
+// or kept (pins from another board's backup): show that instead of a plain "saved"
+function savedToast(msg, r) {
+  const extra = [r && r.note, r && r.warning].filter(Boolean).join('. ');
+  if (extra) toast(msg + ', but: ' + extra, !!(r && r.warning), 8000); else toast(msg);
+}
 function hhmm(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
 // Display units from Settings → Units. The API and the config always use 24 h and °C.
 const is12 = () => !!(cfg && cfg.units && cfg.units.clock === '12h');
@@ -319,7 +325,14 @@ $('#btnActive').onclick = async () => {
 function renderFx(bind = true) {
   if (bind) bindForm($('#fxForm'), cfg);
   const a = cfg.acclimation;
-  if (a.enabled && a.startEpoch) {
+  // startEpoch: 0 = never started, 1 = waiting for the clock (the controller stamps it once
+  // it knows the time), 2 .. 1599999999 = an uptime stored by 0.3.4, counted as finished,
+  // later = a real start time
+  if (a.enabled && a.startEpoch === 1) {
+    $('#acclInfo').textContent = 'waiting for the clock (' + fmt(a.start) + ' % until then)';
+  } else if (a.enabled && a.startEpoch > 1 && a.startEpoch < 1600000000) {
+    $('#acclInfo').textContent = 'completed';
+  } else if (a.enabled && a.startEpoch) {
     const days = (Date.now() / 1000 - a.startEpoch) / 86400;
     $('#acclInfo').textContent = days >= a.days ? 'completed' : 'day ' + Math.floor(days + 1) + ' of ' + a.days + ' (' + fmt(st ? st.engine.acclimation * 100 : 0) + ' %)';
   } else $('#acclInfo').textContent = '';
@@ -327,7 +340,7 @@ function renderFx(bind = true) {
 $('#btnSaveFx').onclick = async () => {
   if (!formValid($('#fxForm'))) return;
   readForm($('#fxForm'), cfg);
-  try { await api('config', configBody()); toast('Effects saved'); await loadConfig('fx'); } catch (e) { fail(e); }
+  try { savedToast('Effects saved', await api('config', configBody())); await loadConfig('fx'); } catch (e) { fail(e); }
 };
 $('#btnAcclNow').onclick = async () => {
   if (!formValid($('#fxForm'))) return;
@@ -376,7 +389,7 @@ $('#btnSaveSet').onclick = async () => {
   const units = JSON.stringify(cfg.units);
   readForm($('#setForm'), cfg);
   try {
-    await api('config', configBody()); toast('Settings saved'); await loadConfig('set');
+    savedToast('Settings saved', await api('config', configBody())); await loadConfig('set');
     if (JSON.stringify(cfg.units) !== units) { renderFx(); if (st) renderStatus(); }   // show everything in the new units
   } catch (e) { fail(e); }
 };
@@ -471,7 +484,8 @@ function renderSys() {
     ['Hostname', st.wifi.hostname + '.local'], ['IP', st.wifi.ip || st.wifi.apIp || '–'], ['MAC', st.wifi.mac], ['Time', nowText(st.time.now) + ' (' + st.time.tz + ')'],
     ['Temperature from', { sht31: 'SHT31-D (temperature and humidity)', ds18b20: 'DS18B20', external: 'external (posted to the API)' }[st.sensors.source] || 'no sensor'],
     ['Knob', knobText(st.knobDiag)],
-    ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok']];
+    ['Settings storage', st.storageError ? 'a save FAILED since boot (NVS full?), check the serial log' : 'ok'],
+    ['Changed at startup', st.bootWarnings || 'nothing']];
   $('#sysInfo').innerHTML = rows.map(r => `<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('');
 }
 $('#btnReboot').onclick = () => confirm('Reboot the controller?') && api('reboot', null, 'POST').then(() => toast('Rebooting…')).catch(fail);
@@ -514,7 +528,7 @@ $('#restoreFile').onchange = async e => {
     const j = JSON.parse(await f.text());
     if (!j.config && !j.profiles) throw new Error('not a backup file');
     if (confirm('Restore settings' + (j.profiles ? ' and schedules' : '') + ' from ' + f.name + '?')) {
-      await api('restore', j); toast('Restored'); await loadConfig(); await loadProfiles(); poll();
+      savedToast('Restored', await api('restore', j)); await loadConfig(); await loadProfiles(); poll();
     }
   } catch (err) { fail(err); }
   finally { e.target.value = ''; }
@@ -529,10 +543,14 @@ async function loadConfig(which) {
   if (prof) renderSched();
 }
 async function loadProfiles() { prof = await api('profiles'); if (cfg) renderSched(); }
-let pollTimer = null, failures = 0;
+let pollTimer = null, failures = 0, bootWarned = false;
 async function poll() {
   clearTimeout(pollTimer);
-  try { st = await api('status'); failures = 0; renderStatus(); }
+  try {
+    st = await api('status'); failures = 0; renderStatus();
+    // stored settings this firmware refused at boot: say so once per page load
+    if (st.bootWarnings && !bootWarned) { bootWarned = true; toast('At startup the controller changed some saved settings: ' + st.bootWarnings, true, 10000); }
+  }
   catch (e) { failures++; }
   // after two missed polls the values on screen are stale: say so until it answers again
   document.body.classList.toggle('offline', failures >= 2);

@@ -18,7 +18,9 @@
    moves to your network's channel, and the phone has to reconnect to it.
    The access point comes back automatically if the link is lost for more than 20 s, or
    when you hold the BOOT button for 5 s (or press *Start access point* on the System
-   page); while the home network is up, that one closes again after 3 minutes.
+   page); while the home network is up, that one closes again after 3 minutes. While the
+   access point is up the board retries your network every 2 minutes, but waits while a
+   phone is connected to the access point, for at most about 15 minutes.
 3. **Settings → Time**: pick your timezone. NTP syncs automatically; without internet use
    *Set clock from this browser*.
 4. **Settings → Channels**: number of channels, GPIO per channel, **Invert** when using an
@@ -73,8 +75,8 @@ Wi-Fi password in clear text. Mitigations:
 ## REST API
 
 All endpoints return JSON. `GET` reads; `POST` writes a JSON body and **requires**
-`Content-Type: application/json` exactly: a parameter such as `; charset=utf-8` is not
-accepted and gets 415. The endpoints without a body (`/api/wifi/ap`,
+`Content-Type: application/json` (a parameter such as `; charset=utf-8` is fine); any
+other content type, or none, gets 415. The endpoints without a body (`/api/wifi/ap`,
 `/api/wifi/apclose`, `/api/reboot`, `/api/factory`) and the multipart `/api/update` need an
 `X-Requested-With` header instead (any value). Use the board's IP or `ledctrl-xxxx.local`
 as the host: other host names are refused with 403.
@@ -90,9 +92,9 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 
 | Endpoint | Body / result |
 |---|---|
-| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
+| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot), `bootWarnings` (only when the stored settings had something this firmware refused or changed at boot, such as a pin it cannot use: the same kind of text as `"warning"`; the web UI shows it once per page load and in System). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
-| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use, the BOOT button's and status LED's pins, a pin already used by another function (an enabled channel, relay, knob, I2C, 1-Wire; a disabled channel's pin is free), a hostname that is not 1–31 of `A–Z a–z 0–9 -` without a leading or trailing `-`, and AP passwords of 1–7 characters are refused (the old value stays). A changed hostname keeps working alongside the old one until the next reboot, so the page that saved it is not locked out. `units{clock:"24h"\|"12h", temp:"C"\|"F"}` only changes how the web UI and the touch panel show values: the API always uses 24-hour time and °C, thermal protection settings and `/api/sensors` included. |
+| `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use, the BOOT button's and status LED's pins, a pin already used by another function (an enabled channel, relay, knob, I2C, 1-Wire; a disabled channel's pin is free), a hostname that is not 1–31 of `A–Z a–z 0–9 -` without a leading or trailing `-`, and AP passwords of 1–7 characters are refused: the old value stays, and an enabled channel that would lose its pin to a clash is disabled instead. The response then carries `"warning"` listing what was refused in that request, and the web UI shows it. A changed hostname keeps working alongside the old one until the next reboot, so the page that saved it is not locked out. `units{clock:"24h"\|"12h", temp:"C"\|"F"}` only changes how the web UI and the touch panel show values: the API always uses 24-hour time and °C, thermal protection settings and `/api/sensors` included. |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
 | `POST /api/profiles` | same shape, replaces all profiles |
 | `POST /api/profiles/active` | `{"index": 1}` |
@@ -100,16 +102,16 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 | `POST /api/master` | `{"master": 80}` |
 | `POST /api/preview` | `{"seconds": 60}` or `{"stop": true}` |
 | `POST /api/storm` | `{"seconds": 60}` or `{"stop": true}` (lightning must be enabled) |
-| `POST /api/acclimation/start` | `{"start": 50, "days": 14}` — enables and restarts acclimation now |
-| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system; used for 10 min, and only when no local sensor (SHT31-D, DS18B20) gives a value |
+| `POST /api/acclimation/start` | `{"start": 50, "days": 14}` — enables and restarts acclimation now (before NTP has set the clock, the count starts at the first moment the clock is known). Ticking *Enabled* in Effects and saving also starts the count (at the first moment the clock is known, if it is not yet) |
+| `POST /api/sensors` | `{"temp": 42.5, "hum": 55}` from an external system, in °C; used for 10 min. A temperature outside −50…125 °C is refused with 400 and nothing is stored. The reported temperature prefers a local sensor (SHT31-D, then DS18B20); thermal protection uses the hottest valid reading, the posted one included |
 | `POST /api/time` | `{"epoch": 1760000000}` (UTC seconds) |
 | `GET /api/wifi/scan` | `{networks:[{ssid,rssi,secure}]}`; first call starts a scan and may return an empty list |
 | `POST /api/wifi` | `{"ssid": "...", "pass": "..."}` saves and connects; returns `{ok, attempt}`. Follow it in `/api/status`: `wifi.attempt` reaches that number, then `wifi.state` goes `connecting` → `connected` or `failed` (with `wifi.reason`) |
 | `POST /api/wifi/ap` | start the access point |
 | `POST /api/wifi/apclose` | close the access point now; 409 unless the controller is connected to a network |
-| `GET /api/backup` | config + profiles as one JSON file; includes passwords from the LAN, never through the access point. Restoring it on another board also copies the hostname: change it afterwards. |
-| `POST /api/restore` | that file, or any subset `{config}` / `{profiles}` |
-| `POST /api/update?type=fw\|fs` | multipart upload of `firmware.bin` or `littlefs.bin`; reboots on success |
+| `GET /api/backup` | config + profiles as one JSON file; includes passwords from the LAN, never through the access point. Records the board type (`"board"`). Restoring it on another board also copies the hostname: change it afterwards. |
+| `POST /api/restore` | that file, or any subset `{config}` / `{profiles}`. A backup from a different board type keeps this board's pins and answers `"note": "pins kept: backup is from <board>"`; a backup with no `"board"` does the same when it comes from 0.3.5 (which also ran on the S3) or is restored on an ESP32-S3 (0.3.4 and older ran only on C3 and classic ESP32 boards), with `"note": "pins kept: backup has no board type"`. An empty SSID keeps the current network. Answers with `"warning"` like `POST /api/config` only when the file has a `config` part |
+| `POST /api/update?type=fw\|fs` | multipart upload of `firmware.bin` or `littlefs.bin`; reboots on success. Answers 409 while another upload is running; a firmware image sent as the web UI is refused; an upload that stalls for more than 5 s can be taken over by a new one, and then fails with 409; one that sends nothing for 30 s is dropped and fails with 408 |
 | `POST /api/reboot`, `POST /api/factory` | system |
 
 ### Home Assistant example
@@ -139,6 +141,7 @@ sensor:
 
 With the `esp32dev-ble` environment the controller advertises as its hostname with
 service `0xFFF0`. Using nRF Connect or similar: write the SSID to `0xFFF1`, the password
-to `0xFFF2`, then any byte to `0xFFF3`. `0xFFF4` notifies the Wi-Fi status JSON every 2 s.
-Writes are only accepted while the setup access point is up, and the SSID and password are
+to `0xFFF2`, then any byte to `0xFFF3`. `0xFFF4` notifies the Wi-Fi status JSON every 2 s while
+the board is being set up, and only `{"provisioning":false}` outside that window.
+Writes are only accepted while no network is saved or the setup access point is up, and the SSID and password are
 cleared after each connect attempt, so send both every time.

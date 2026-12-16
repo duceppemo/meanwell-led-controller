@@ -9,8 +9,11 @@ Run with KiCad's own Python (it needs pcbnew), from any folder:
     "C:/Program Files/KiCad/10.0/bin/python.exe" gen_pcb.py
 It writes the project next to this script, checks it (ERC, the netlist against the perfboard's
 in docs/images/gen_perfboard.py, DRC with schematic parity) and exports Gerbers, drill files, a
-STEP model and renders. If ERC or DRC finds anything it stops before the exports, leaving fab/
-and the STEP model as they were, and exits with status 1.
+STEP model and renders. The exports are written to build/export and moved into place only when
+all of them succeeded. If a check fails (ERC, DRC, or the netlist or hole check), an export
+fails or the run is interrupted, it exits with status 1: the project files are put back as they
+were, fab/, the STEP model and the renders are untouched, and the failing project is left in
+build/failed to open in KiCad. A successful run removes an old build/failed.
 Made with KiCad 10.0.
 """
 import json
@@ -383,8 +386,8 @@ def build_footprint_lib():
     io.FootprintSave(str(lib), fp)
 
     # Axial resistor whose courtyard follows the body, and only the pads (not the body's width)
-    # at the lead ends. R2 and R3 sit end to end in one perfboard column, one row apart, as on the
-    # perfboard; KiCad's own courtyard, a full-width rectangle, makes them overlap.
+    # at the lead ends. Used by R1 and R2. It was made when R2 and R3 lay end to end one row apart,
+    # where KiCad's own courtyard, a full-width rectangle, made them overlap; R3 now stands on end.
     std = "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
     res = pcbnew.FootprintLoad(str(SHARE / "footprints" / "Resistor_THT.pretty"), std)
     for item in list(res.GraphicalItems()):
@@ -778,7 +781,76 @@ def report(kind, path):
     return v
 
 
+def project_paths():
+    """The project files the checks run on: replaced in place, so a failed run must put them back."""
+    return [OUT / f"{LIB}.kicad_sym", OUT / f"{LIB}.pretty", OUT / "sym-lib-table", OUT / "fp-lib-table",
+            OUT / f"{NAME}.kicad_pro", OUT / f"{NAME}.kicad_prl", OUT / f"{NAME}.kicad_sch", OUT / f"{NAME}.kicad_pcb"]
+
+
+def snapshot(dest):
+    """Copy the current project files to dest. Returns the paths that existed."""
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    kept = []
+    for p in project_paths():
+        if p.is_dir():
+            shutil.copytree(p, dest / p.name)
+        elif p.exists():
+            shutil.copy2(p, dest / p.name)
+        else:
+            continue
+        kept.append(p)
+    return kept
+
+
+def restore(saved, kept, failed):
+    """Put the project files from before the run back, so they keep matching fab/ and the STEP model.
+    Each failing file is moved to `failed` on the way (best effort: a file that cannot be moved is
+    deleted instead), so keeping the failing project can never stop the restore."""
+    try:
+        shutil.rmtree(failed, ignore_errors=True)
+        failed.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        failed = None
+    for p in project_paths():
+        if not p.exists():
+            continue
+        if failed is not None:
+            try:
+                shutil.move(str(p), str(failed / p.name))
+                continue
+            except OSError:
+                pass
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+    for p in kept:
+        src = saved / p.name
+        if src.is_dir():
+            shutil.copytree(src, p)
+        else:
+            shutil.copy2(src, p)
+
+
 def main():
+    tmp = OUT / "build"
+    tmp.mkdir(exist_ok=True)
+    kept = snapshot(tmp / "previous")
+    try:
+        sch, pcb = generate_and_check(tmp)
+        staged = export(tmp, sch, pcb)
+    except BaseException:                    # a failed check or export (sys.exit, assert) or an interrupted run
+        restore(tmp / "previous", kept, tmp / "failed")
+        print("project files restored to the last good version (the failing ones are in build/failed); "
+              "fab/, the STEP model and the renders are unchanged")
+        raise
+    publish(staged)
+    shutil.rmtree(tmp / "failed", ignore_errors=True)    # from an earlier failed run: no longer current
+    print("written to", OUT)
+
+
+def generate_and_check(tmp):
     pcbnew.KIID.SeedGenerator(2026)      # repeatable board UUIDs, so unchanged runs give unchanged files
     (OUT / f"{LIB}.kicad_sym").write_text(XIAO_SYM, encoding="utf-8")
     build_footprint_lib()
@@ -792,8 +864,6 @@ def main():
     if not pro.exists():
         pro.write_text(json.dumps({"meta": {"filename": pro.name, "version": 3}}, indent=2), encoding="utf-8")
 
-    tmp = OUT / "build"
-    tmp.mkdir(exist_ok=True)
     check_perfboard()
     sch = build_schematic()
     run("sch", "erc", "--format", "json", "--severity-all", "-o", tmp / "erc.json", sch)
@@ -809,9 +879,16 @@ def main():
     print(f"ERC: {len(erc)} violations, DRC: {len(drc)} violations")
     if erc or drc:
         sys.exit("not exported: fix the ERC / DRC findings first (fab/ and the STEP model are unchanged)")
+    return sch, pcb
 
-    fab = OUT / "fab"
-    shutil.rmtree(fab, ignore_errors=True)
+
+def export(tmp, sch, pcb):
+    """Write every export into build/export first; publish() moves them into place only once all
+    of them succeeded, so a failed or interrupted export leaves fab/, the STEP model, the PDF and
+    the renders as they were."""
+    stage = tmp / "export"
+    shutil.rmtree(stage, ignore_errors=True)
+    fab = stage / "fab"
     (fab / "gerbers").mkdir(parents=True)
     run("pcb", "export", "gerbers", "--no-x2", "--subtract-soldermask", "--check-zones", "-o", fab / "gerbers",
         "--layers", "F.Cu,B.Cu,F.Mask,B.Mask,F.SilkS,B.SilkS,Edge.Cuts", pcb)
@@ -819,8 +896,8 @@ def main():
     with zipfile.ZipFile(fab / f"{NAME}_gerbers.zip", "w", zipfile.ZIP_DEFLATED) as zf:
         for f in sorted((fab / "gerbers").iterdir()):
             zf.write(f, f.name)
-    run("pcb", "export", "step", "--subst-models", "--force", "-o", OUT / f"{NAME}.step", pcb)
-    run("sch", "export", "pdf", "-o", OUT / f"{NAME}_schematic.pdf", sch)
+    run("pcb", "export", "step", "--subst-models", "--force", "-o", stage / f"{NAME}.step", pcb)
+    run("sch", "export", "pdf", "-o", stage / f"{NAME}_schematic.pdf", sch)
     # Renders use KiCad's default 3D settings (a fresh config folder), so a user setting that
     # hides footprints doesn't leave the parts out.
     cfg = tmp / "kicad_config"
@@ -830,8 +907,20 @@ def main():
     for name, opts in (("top", ["--side", "top"]), ("bottom", ["--side", "bottom"]),
                        ("3d", ["--rotate", "-45,0,25", "--perspective", "--zoom", "0.9"])):
         run("pcb", "render", *opts, "--quality", "high", "--width", "1600", "--height", "1100",
-            "--background", "opaque", "-o", OUT / f"render_{name}.png", pcb, env=env)
-    print("written to", OUT)
+            "--background", "opaque", "-o", stage / f"render_{name}.png", pcb, env=env)
+    return stage
+
+
+def publish(stage):
+    """Move the staged exports over the published ones (fab/, STEP, PDF, renders)."""
+    for item in sorted(stage.iterdir()):
+        dest = OUT / item.name
+        if item.is_dir():
+            shutil.rmtree(dest, ignore_errors=True)
+            shutil.move(str(item), str(dest))
+        else:
+            os.replace(item, dest)
+    stage.rmdir()
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ relay, optocoupler stage and touch panel. Quantities are per controller.
 | R1 | 1 | 1 kΩ, ¼ W, 5 % | Stackpole CF14JT1K00 | CF14JT1K00CT-ND | [search](https://www.amazon.ca/s?k=1%2F4W+resistor+assortment+kit) | base resistor |
 | R2 | 1 | 10 kΩ, ¼ W, 5 % | Stackpole CF14JT10K0 | CF14JT10K0CT-ND | (same kit) | boot pull-up: light off while the board starts |
 | R3, R4 | 2 | 4.7 kΩ, ¼ W, 5 % | Stackpole CF14JT4K70 | CF14JT4K70CT-ND | (same kit) | standing; extra SDA (R3) and SCL (R4) pull-ups for the SHT31-D's 1 m cable (R3 is the 1-Wire pull-up with a DS18B20) |
-| R5 | 1 | 47 Ω, ¼ W, 5 % | Stackpole CF14JT47R0 | CF14JT47R0CT-ND | (same kit) | standing; feeds the sensor's 3.3 V (J3 VIN), so a short in the plug or cable can't reset the XIAO |
+| R5 | 1 | 47 Ω, ½ W, 5 %, mini body (2.3 × 6.5 mm, the size of a ¼ W part) | Stackpole CFM12JT47R0 | S47HCT-ND | [search](https://www.amazon.ca/s?k=mini+1%2F2W+47+ohm+resistor) | standing; feeds the sensor's 3.3 V (J3 VIN), so a short in the plug or cable can't reset the XIAO. ½ W because a lasting short puts 0.23 W in it; a full-size ½ W part (3.2 mm or more across) is too fat for its spot |
 | J2 | 1 | Screw terminal, 2 positions, 5.08 mm | Phoenix Contact 1729128 | 277-1247-ND | [search](https://www.amazon.ca/s?k=5.08mm+2+pin+PCB+screw+terminal+block) | at the back, three columns in from the right edge, for the RJ12 jack's wires: DIM− in the entry nearer the USB edge, DIM+ in the other |
 | (jack) | 1 | RJ12 (6P6C) keystone jack, CAT3 | (generic) | | [NECABLES 5-pack](https://www.amazon.ca/dp/B0C3GCJGBY) | in the enclosure's 15 × 20 mm right-wall opening; pin 2 DIM+, pin 5 DIM− |
 | J3 | 1 | Male header, cut 4 pins from a 40-pin strip | Sullins PRPC040SAAN-RC | S1011EC-40-ND | [search](https://www.amazon.ca/s?k=2.54mm+male+header+strip+breakaway) | sensor: wires to the TRRS jack (GND · SDA · VIN · SCL) |
@@ -82,6 +82,7 @@ No good 1-Wire humidity sensor is still made (the old ones paired a DS2438 with 
 Honeywell HIH sensor and are discontinued), hence I2C. A 3.5 mm plug briefly touches the
 wrong contacts while it slides in; R5 limits the current, so the controller should keep
 running, but plug or unplug the sensor with the USB power off when you can.
+R5 also survives a lasting short in the cable (about 70 mA, 0.23 W in a ½ W part).
 
 ### DS18B20 instead (temperature only)
 

@@ -32,18 +32,41 @@ enum : uint32_t {
 static uint32_t s_actions = 0;            // atomic access only: set by the web / BLE tasks
 static uint32_t s_actionAt = 0;
 static char s_newSsid[33], s_newPass[65];
-static uint32_t s_updateLastAt = 0;        // last chunk of the running upload, to clean up an abandoned one
+static volatile uint32_t s_updateLastAt = 0;   // last chunk of the running upload, to clean up an abandoned one
 static bool s_updateFs = false;            // the running upload writes the filesystem
-static char s_bootHost[33];                // hostname at boot: mDNS keeps announcing it until a restart
+static volatile bool s_arduinoOta = false; // Update belongs to an ArduinoOTA (PlatformIO) session
+static uint32_t s_uploadGen = 0;           // bumped whenever Update is (re)started or aborted
+static uint32_t s_timedOutGen = 0;         // the upload webLoop gave up on (its late chunks say so)
 static bool s_otaChecked = false;          // the running image has been confirmed (or needed no confirming)
+static uint32_t s_netUpAt = 0;             // when the network now up (home or setup) came up, 0 = none
+static bool s_netStable = false;           // some network has stayed up 15 s since boot
+
+// Every Update.* call and the state above go through this lock: chunks arrive on the
+// server's task, the abandoned-upload cleanup runs in loop(), and on the single-core C3 one
+// pre-empts the other. Separate from the state lock, so a long flash write never holds up
+// the handlers or loop() reading cfg.
+static SemaphoreHandle_t s_updLock = nullptr;
+struct UpdGuard {
+  bool held;
+  explicit UpdGuard(TickType_t wait = portMAX_DELAY) : held(xSemaphoreTake(s_updLock, wait) == pdTRUE) {}
+  ~UpdGuard() { if (held) xSemaphoreGive(s_updLock); }
+};
 
 // Per-upload state, kept in the request (the server frees _tempObject with free()), so a
-// second or forbidden upload cannot disturb the one that owns Update.
-struct UploadState { bool owner; bool ok; char err[64]; };
+// second or forbidden upload cannot disturb the one that owns Update. gen ties the request
+// to the Update session it started: once that session is aborted or replaced, its late
+// chunks are dropped instead of being written into another upload's image.
+struct UploadState { bool owner; bool ok; uint32_t gen; char err[64]; };
+static const char* ERR_BUSY = "another upload is in progress";
+static const char* ERR_SUPERSEDED = "superseded by a newer upload";
+static const char* ERR_TIMED_OUT = "upload timed out";
 
 // A new OTA image boots "pending verify": the bootloader goes back to the previous image if
 // it restarts before the new one is confirmed. Confirmed once the web server has answered
-// a request that needed it (reboot, factory, next upload) or after 60 s with a network up.
+// a request that needed it (reboot, factory, next web upload), or once it has run for more
+// than 60 s and a network has stayed up for 15 s. Rolled back after 3 min if no network is
+// up then and none has ever stayed up for 15 s: an image that cannot bring up a network
+// cannot be replaced over the air either.
 extern "C" bool verifyRollbackLater() { return true; }
 static void otaConfirm() {
   if (s_otaChecked) return;
@@ -54,17 +77,26 @@ static void otaConfirm() {
     log_i("new firmware confirmed");
   }
 }
+static bool otaPending() {
+  esp_ota_img_states_t st;
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY;
+}
 static void otaCheckLoop() {
   if (s_otaChecked) return;
+  static bool first = true;
+  if (first) { first = false; if (!otaPending()) { s_otaChecked = true; return; } }   // nothing to confirm
   uint32_t t = millis();
-  if (t > 60000 && (wifiConnected() || wifiIsAP())) { otaConfirm(); return; }
-  if (t > 180000) {   // no network of any kind for 3 min: this image is broken
-    esp_ota_img_states_t st;
-    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
-      log_e("new firmware never brought up a network: rolling back");
-      esp_ota_mark_app_invalid_rollback_and_reboot();
-    }
-    s_otaChecked = true;
+  bool up = wifiConnected() || wifiIsAP();
+  if (up) {
+    if (!s_netUpAt) s_netUpAt = t ? t : 1;   // 0 means "not up"
+    if ((int32_t)(t - s_netUpAt) >= 15000) s_netStable = true;
+  } else s_netUpAt = 0;
+  if (s_netStable && t > 60000) { otaConfirm(); return; }
+  // a network that came up late (or a flapping one that is up now) gets its chance first
+  if (t > 180000 && !up && !s_netStable) {
+    log_e("new firmware never kept a network up: rolling back");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    s_otaChecked = true;   // only if the rollback itself failed: stop trying
   }
 }
 
@@ -79,7 +111,7 @@ void webQueueWifiConnect(const char* ssid, const char* pass) {
 
 // Requests must name this device in the Host header (its IP, hostname or hostname.local).
 // A web page that rebinds its own domain to the controller's IP sends its domain instead.
-// The current hostname and the one from boot both count: after a rename, mDNS keeps
+// The current hostname and the one mDNS announces both count: after a rename, mDNS keeps
 // announcing the old name until the next restart, and the page is still open under it.
 static String hostOf(AsyncWebServerRequest* r) {
   String host = r->host();
@@ -88,7 +120,7 @@ static String hostOf(AsyncWebServerRequest* r) {
   return host;
 }
 static bool isOwnName(const String& host) {
-  for (const char* n : { (const char*)cfg.hostname, (const char*)s_bootHost }) {
+  for (const char* n : { (const char*)cfg.hostname, wifiMdnsName() }) {
     if (!n[0]) continue;
     String hn = n; hn.toLowerCase();
     if (host == hn || host == hn + ".local") return true;
@@ -120,6 +152,14 @@ static void sendJson(AsyncWebServerRequest* req, JsonDocument& doc, int code = 2
   req->send(res);
 }
 static void sendOk(AsyncWebServerRequest* req) { req->send(200, "application/json", "{\"ok\":true}"); }
+// ok, plus what configFromJson refused (pin clashes, a bad hostname), for the page to show.
+// ranConfig: configFromJson ran in this request, otherwise its warnings are an older request's.
+static void sendOkWarn(AsyncWebServerRequest* req, bool ranConfig, const char* note = nullptr) {
+  JsonDocument d; d["ok"] = true;
+  if (ranConfig && configWarnings()[0]) d["warning"] = configWarnings();
+  if (note && note[0]) d["note"] = note;
+  sendJson(req, d);
+}
 static void sendErr(AsyncWebServerRequest* req, int code, const char* msg) {
   JsonDocument d; d["ok"] = false; d["error"] = msg; sendJson(req, d, code);
 }
@@ -144,6 +184,8 @@ static void statusJson(JsonObject o) {
   o["knob"] = knobPresent();
   knobDiagJson(o["knobDiag"].to<JsonObject>());
   o["storageError"] = storageFailed();   // a settings / schedule save to NVS has failed since boot
+  // what the stored settings had that this firmware refused at boot (a pin it cannot use...)
+  if (configBootWarnings()[0]) o["bootWarnings"] = configBootWarnings();
 }
 
 // A request that reached the board through its setup network under a name that is not
@@ -165,20 +207,27 @@ static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, siz
     if (!req->_tempObject) req->_tempObject = calloc(1, sizeof(UploadState));
     UploadState* u = (UploadState*)req->_tempObject;
     if (!u) return;
-    // checked here: the body arrives before the middleware and the handler run
+    // checked here: the body arrives before the middleware and the handler run. A refused
+    // upload is refused before it can touch one that is running.
     if (!(hostAllowed(req) && req->hasHeader("X-Requested-With"))) return uploadFail(u, "forbidden");
     bool fs = (req->hasParam("type") && req->getParam("type")->value() == "fs") || filename.indexOf("littlefs") >= 0;
-    // a live upload sends chunks continuously: one silent for 5 s was abandoned
-    if (Update.isRunning() && millis() - s_updateLastAt > 5000) {
+    if (fs && len && data[0] == 0xE9) return uploadFail(u, "this is a firmware image, not a web UI image");
+    UpdGuard g;
+    // a live upload sends chunks continuously: one silent for 5 s was abandoned. An
+    // ArduinoOTA session writes from loop() without this lock: never taken over (webLoop
+    // frees it after 30 s if it is abandoned).
+    if (Update.isRunning() && !s_arduinoOta && (int32_t)(millis() - s_updateLastAt) > 5000) {
       log_w("OTA: dropping an abandoned upload");
+      __atomic_fetch_add(&s_uploadGen, 1, __ATOMIC_SEQ_CST);   // its late chunks are dropped
       Update.abort();
       if (s_updateFs && !fs) queue(ACT_REMOUNT_FS);
     }
-    if (Update.isRunning()) return uploadFail(u, "another upload is in progress");
-    if (fs && len && data[0] == 0xE9) return uploadFail(u, "this is a firmware image, not a web UI image");
+    if (Update.isRunning()) return uploadFail(u, ERR_BUSY);
     log_i("OTA start: %s (%s)", filename.c_str(), fs ? "filesystem" : "firmware");
     otaConfirm();   // the running image works well enough to take this upload
     if (fs) LittleFS.end();
+    s_updateLastAt = millis();   // before begin(): webLoop must never see a running Update with an old time
+    u->gen = __atomic_add_fetch(&s_uploadGen, 1, __ATOMIC_SEQ_CST);
     if (!Update.begin(UPDATE_SIZE_UNKNOWN, fs ? U_SPIFFS : U_FLASH)) {
       uploadFail(u, Update.errorString()); if (fs) queue(ACT_REMOUNT_FS); return;
     }
@@ -186,6 +235,9 @@ static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, siz
   }
   UploadState* u = (UploadState*)req->_tempObject;
   if (!u || !u->owner || u->err[0]) return;
+  UpdGuard g;   // the first chunk's guard ended with its block
+  if (u->gen != __atomic_load_n(&s_uploadGen, __ATOMIC_SEQ_CST))
+    return uploadFail(u, u->gen == s_timedOutGen ? ERR_TIMED_OUT : ERR_SUPERSEDED);
   s_updateLastAt = millis();
   if (len && Update.write(data, len) != len) {
     uploadFail(u, Update.errorString()); Update.abort(); queue(ACT_REMOUNT_FS); return;
@@ -197,10 +249,9 @@ static void onUpdateBody(AsyncWebServerRequest* req, const String& filename, siz
 }
 
 void webBegin() {
-  strlcpy(s_bootHost, cfg.hostname, sizeof(s_bootHost));
-
   // Runs before every handler: reject foreign hosts and cross-site writes, and hold the
   // state lock so handlers never change cfg / profiles while loop() reads them.
+  s_updLock = xSemaphoreCreateMutex();   // before server.begin(): no chunk can arrive yet
   server.addMiddleware([](AsyncWebServerRequest* r, ArMiddlewareNext next) {
     if (r->url().startsWith("/api/")) {
       if (!hostAllowed(r)) { r->send(403, "application/json", "{\"ok\":false,\"error\":\"unknown host\"}"); return; }
@@ -228,7 +279,7 @@ void webBegin() {
     if (!json.is<JsonObject>()) return sendErr(r, 400, "object expected");
     configFromJson(json.as<JsonObjectConst>());
     queue(ACT_APPLY_CONFIG | ACT_SAVE_CONFIG | ACT_TIME_APPLY);
-    sendOk(r);
+    sendOkWarn(r, true);
   });
   hCfg->setMethod(HTTP_POST | HTTP_PUT);
   hCfg->setMaxContentLength(16384);
@@ -306,7 +357,8 @@ void webBegin() {
 
   auto* hAccl = new AsyncCallbackJsonWebHandler("/api/acclimation/start", [](AsyncWebServerRequest* r, JsonVariant& json) {
     cfg.acclEnabled = true;
-    cfg.acclStartEpoch = (uint32_t)timeNow();
+    // 1 = start once the clock is set (acclFactor): never an uptime that reads as 1970
+    cfg.acclStartEpoch = timeSynced() ? (uint32_t)timeNow() : 1;
     if (json["start"].is<float>()) cfg.acclStart = constrain(json["start"].as<float>(), 0.0f, 100.0f);
     if (json["days"].is<int>()) cfg.acclDays = constrain(json["days"].as<int>(), 1, 365);
     queue(ACT_SAVE_CONFIG);
@@ -318,7 +370,7 @@ void webBegin() {
   // ---- sensors posted by an external system (Home Assistant etc.)
   auto* hSens = new AsyncCallbackJsonWebHandler("/api/sensors", [](AsyncWebServerRequest* r, JsonVariant& json) {
     float t = json["temp"] | NAN, h = json["hum"] | NAN;
-    sensorsSetExternal(t, h);
+    if (!sensorsSetExternal(t, h)) return sendErr(r, 400, "temp must be -50..125 (degrees C)");
     sendOk(r);
   });
   hSens->setMethod(HTTP_POST);
@@ -359,6 +411,7 @@ void webBegin() {
   server.on("/api/backup", HTTP_GET, [](AsyncWebServerRequest* r) {
     JsonDocument d;
     d["fw"] = FW_VERSION;
+    d["board"] = boardId();   // pins only make sense on the same kind of board
     // Wi-Fi passwords only go to clients on the home network, never to someone who joined
     // the fallback access point (which may be open)
     bool viaAp = wifiIsAP() && r->client() && r->client()->localIP() == WiFi.softAPIP();
@@ -370,10 +423,33 @@ void webBegin() {
     r->send(res);
   });
   auto* hRestore = new AsyncCallbackJsonWebHandler("/api/restore", [](AsyncWebServerRequest* r, JsonVariant& json) {
-    if (json["config"].is<JsonObjectConst>()) {
+    char note[80] = "";
+    bool ranConfig = false;
+    if (json["config"].is<JsonObject>()) {
+      JsonObject c = json["config"].as<JsonObject>();
+      // a backup from a board with no network saved would erase this one's: keep it
+      JsonObject w = c["wifi"];
+      if (!w.isNull() && !(w["ssid"] | "")[0]) { w.remove("ssid"); w.remove("pass"); }
+      // pins from another kind of board are other D-pins here (C3 GPIO 21 is the S3's LED):
+      // keep this board's pins and take everything else
+      // A backup with no board type comes from 0.3.5 or older. Before 0.3.5 only C3 and
+      // classic ESP32 boards were supported, so on an S3 its pin numbers are other pins;
+      // 0.3.5 also ran on the S3, so its backups could be from any board.
+      const char* from = json["board"] | "";
+      const char* fw = json["fw"] | "";
+      bool noBoard = !from[0] && (strstr(boardId(), "-s3") || strcmp(fw, "0.3.5") == 0);
+      if (noBoard || (from[0] && strcmp(from, boardId()) != 0)) {
+        JsonArray chs = c["channels"];
+        for (JsonObject ch : chs) ch.remove("pin");
+        JsonObject k = c["knob"]; if (!k.isNull()) { k.remove("a"); k.remove("b"); k.remove("btn"); }
+        JsonObject rl = c["relay"]; if (!rl.isNull()) rl.remove("pin");
+        JsonObject s = c["sensors"]; if (!s.isNull()) { s.remove("oneWirePin"); s.remove("i2cSda"); s.remove("i2cScl"); }
+        if (noBoard) strlcpy(note, "pins kept: backup has no board type", sizeof(note));
+        else snprintf(note, sizeof(note), "pins kept: backup is from %s", from);
+      }
       char oldSsid[sizeof(cfg.ssid)], oldPass[sizeof(cfg.pass)];
       strlcpy(oldSsid, cfg.ssid, sizeof(oldSsid)); strlcpy(oldPass, cfg.pass, sizeof(oldPass));
-      configFromJson(json["config"].as<JsonObjectConst>());
+      configFromJson(c); ranConfig = true;
       queue(ACT_APPLY_CONFIG | ACT_SAVE_CONFIG | ACT_TIME_APPLY);
       // other Wi-Fi details: join that network now, as a save on the Wi-Fi page does,
       // so the status matches the saved network (it falls back to the setup network if it fails)
@@ -383,7 +459,7 @@ void webBegin() {
       }
     }
     if (json["profiles"].is<JsonObjectConst>()) { profilesFromJson(json["profiles"].as<JsonObjectConst>()); queue(ACT_SAVE_PROFILES); }
-    sendOk(r);
+    sendOkWarn(r, ranConfig, note);
   });
   hRestore->setMethod(HTTP_POST);
   hRestore->setMaxContentLength(65536);
@@ -395,7 +471,8 @@ void webBegin() {
   server.on("/api/update", HTTP_POST, [](AsyncWebServerRequest* r) {
     UploadState* u = (UploadState*)r->_tempObject;
     if (u && u->ok) { queue(ACT_REBOOT); sendOk(r); }
-    else if (u && !strcmp(u->err, "another upload is in progress")) sendErr(r, 409, u->err);
+    else if (u && (!strcmp(u->err, ERR_BUSY) || !strcmp(u->err, ERR_SUPERSEDED))) sendErr(r, 409, u->err);
+    else if (u && !strcmp(u->err, ERR_TIMED_OUT)) sendErr(r, 408, u->err);
     else sendErr(r, 500, u && u->err[0] ? u->err : u ? "upload failed" : "no file received");
   }, onUpdateBody);
 
@@ -415,10 +492,12 @@ void webBegin() {
 
   server.onNotFound([](AsyncWebServerRequest* r) {
     if (r->url().startsWith("/api/")) {
-      // the JSON handlers only match this exact Content-Type: say so instead of "not found"
+      // the JSON handlers only match application/json (the server drops parameters such as
+      // "; charset=utf-8" before comparing): say so instead of "not found", also when the
+      // Content-Type is missing
       String ct = r->contentType();
-      if ((r->method() == HTTP_POST || r->method() == HTTP_PUT) && ct.length() && !ct.equalsIgnoreCase("application/json")) {
-        sendErr(r, 415, "Content-Type must be exactly application/json (no charset)"); return;
+      if ((r->method() == HTTP_POST || r->method() == HTTP_PUT) && !ct.equalsIgnoreCase("application/json")) {
+        sendErr(r, 415, "Content-Type must be application/json"); return;
       }
       sendErr(r, 404, "not found"); return;
     }
@@ -446,14 +525,22 @@ void webBegin() {
 }
 
 void webRequestFactoryReset() { queue(ACT_FACTORY); }
+void webNoteArduinoOta(bool active) { s_updateLastAt = millis(); s_arduinoOta = active; }
 
 void webLoop() {
   otaCheckLoop();
-  // an upload the client abandoned never gets its final chunk: free Update and remount the UI
-  if (Update.isRunning() && millis() - s_updateLastAt > 30000) {
-    log_w("OTA upload abandoned");
-    Update.abort();
-    if (s_updateFs && !LittleFS.begin(false)) log_e("LittleFS remount failed");
+  // an upload the client abandoned never gets its final chunk: free Update and remount the UI.
+  // Never waits for the lock: if a chunk is being written, the upload is alive.
+  if (Update.isRunning()) {
+    UpdGuard g(0);
+    uint32_t last = s_updateLastAt;   // before millis(): a chunk stamped after it reads as negative
+    if (g.held && Update.isRunning() && (int32_t)(millis() - last) > 30000) {
+      log_w("OTA upload abandoned");
+      s_timedOutGen = __atomic_fetch_add(&s_uploadGen, 1, __ATOMIC_SEQ_CST);   // a late chunk of it fails "timed out"
+      Update.abort();
+      s_arduinoOta = false;
+      if (s_updateFs && !LittleFS.begin(false)) log_e("LittleFS remount failed");
+    }
   }
   if (!__atomic_load_n(&s_actions, __ATOMIC_SEQ_CST)) return;
   if (millis() - s_actionAt < 150) return;   // let the HTTP response go out first

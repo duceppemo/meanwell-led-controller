@@ -18,10 +18,11 @@ browser flasher, [ESP Tool](https://espressif.github.io/esptool-js/) (Chrome or 
 connect, add the file at offset 0x0, then *Program*. With Python's `esptool`:
 
 ```sh
-esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.5-xiao-c3-factory.bin
-esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.5-xiao-c3-webui-littlefs.bin
-esptool --chip esp32s3 write-flash 0x0 meanwell-led-controller-0.3.5-xiao-s3-factory.bin
-esptool --chip esp32 write-flash 0x0 led-panel-0.3.8-cyd-factory.bin
+esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.6-xiao-c3-factory.bin
+esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.6-xiao-c3-webui-littlefs.bin
+esptool --chip esp32s3 write-flash 0x0 meanwell-led-controller-0.3.6-xiao-s3-factory.bin
+esptool --chip esp32s3 write-flash 0x3D0000 meanwell-led-controller-0.3.6-xiao-s3-webui-littlefs.bin
+esptool --chip esp32 write-flash 0x0 led-panel-0.3.9-cyd-factory.bin
 ```
 
 A XIAO that does not show up on USB goes into download mode by holding **BOOT** while you
@@ -114,10 +115,11 @@ esptool --chip esp32s3 write-flash 0x3D0000 littlefs.bin
 The S3 has 8 MB of flash, but the build uses the same 4 MB partition table as the C3, so
 the web UI goes to the same offset and the two boards behave alike.
 
-**Backups from a XIAO C3:** restoring one onto an S3 copies the C3's GPIO numbers, which are
-different D-pins on the S3 (GPIO 21, the C3's SDA, is the S3's LED). Restore it, then check
-the pins in Settings → Channels, Knob and Sensors, or use *Factory reset* and enter the
-schedules again.
+**Backups from a XIAO C3:** backups record the board they come from, and a restore from a
+different board keeps this board's pins and takes everything else. Older backups (before
+0.3.6) carry no board, so their GPIO numbers are copied: on an S3 they are different
+D-pins (GPIO 21, the C3's SDA, is the S3's LED). After restoring one of those, check the
+pins in Settings → Channels, Knob and Sensors.
 
 ### Windows note
 
@@ -165,7 +167,8 @@ To publish a release:
    `strings firmware.bin | grep -i <your user name>`: nothing should match.
 4. Attach `firmware.factory.bin`, `firmware.bin` and `littlefs.bin` from
    `.pio/build/xiao-c3/` and `.pio/build/xiao-s3/`, and `firmware.factory.bin` and `firmware.bin` from
-   `display/.pio/build/cyd/`, renamed as in the table above.
+   `display/.pio/build/cyd/`, renamed as in the table above, and a `SHA256SUMS.txt` of
+   all of them (`sha256sum *.bin > SHA256SUMS.txt`).
 
 ## Versioning
 

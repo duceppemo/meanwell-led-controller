@@ -3,10 +3,64 @@
 The controller firmware and the touch panel firmware have their own version numbers.
 Releases on GitHub carry both.
 
-## Unreleased
+## Controller 0.3.6 · panel 0.3.9 (2026-12-16)
 
-- Panel screenshots in docs/DISPLAY.md retaken with panel 0.3.8; board IDs are masked.
-  The screenshot build leaves its red corner marker out of the pictures.
+Fixes from a second and a third review, mostly of changes made in 0.3.5.
+
+### Controller firmware 0.3.6
+
+- **Fixed:** at start-up, clashing saved pins were settled in favour of the built-in
+  defaults, so a working 0.3.4 setup (for example a knob moved onto a channel's default
+  pin) could be changed silently. Saved pins are now settled among themselves: knob, then
+  sensors, then relay, then channels. A channel that loses is switched off and keeps its pin.
+- **Fixed:** boards with acclimation ticked but never started dropped to the start level
+  after updating to 0.3.5. Ticking *Enabled* now starts the count (at the first known time
+  if the clock is not set yet), and the web UI shows "waiting for the clock".
+- **Fixed:** an upload that stalled and was replaced could still write into the new one, and
+  the abandoned-upload check could cancel an upload as it started.
+- **Fixed:** while a phone stayed on the setup network, the board never retried the home
+  network. It now retries after 15 minutes at the latest.
+- A new firmware is kept once it has run more than 60 s with a network up for 15 s. It
+  goes back to the previous version only if it crashes before that, or if no network comes
+  up within 3 minutes; a weak link that keeps dropping no longer causes a rollback.
+- Uploads: a dedicated lock between the upload and the clean-up of abandoned uploads; a
+  late chunk after the 30 s clean-up gets 408; a web upload can no longer abort an
+  ArduinoOTA (PlatformIO) update in progress.
+- Restoring a backup with no Wi-Fi details keeps the current network. Backups record the
+  board type, and a restore from a different board keeps this board's pins. So does a 0.3.5 backup,
+  which has no board type, and on an S3 any older backup.
+- Refused settings (a pin in use, a bad hostname) are shown after saving, and pins changed
+  at start-up are shown on the System tab.
+- The page keeps working under its name after a rename on the setup network.
+- Acclimation values stored by 0.3.4's "Start now" before the clock was set count as
+  finished, as they did then.
+- `/api/sensors` answers 400 for a temperature outside −50…125 °C; a POST without a
+  Content-Type gets 415. An empty profile list keeps the current schedules.
+
+### Touch panel 0.3.9
+
+- A command that cannot be delivered shows a short red message on the dashboard.
+- Before sending to a controller it has not heard from for 2 s, the panel checks that the
+  same controller still answers at that address.
+- Fixed: an address skipped once could be skipped again for weeks (timer wraparound), and a
+  failed settings read was retried twice in a row.
+- A reply lost to low memory no longer marks a controller as "not a controller" for an hour;
+  other devices that answer with an HTTP error are skipped for an hour again.
+- Controllers are told apart by their MAC address, so a controller that gets a new address
+  keeps one entry, and two boards with the same name stay separate.
+- A "not sent" message only shows on the controller it is about.
+
+### Hardware
+
+- R5 is a ½ W part (Stackpole CFM12JT47R0), so a lasting short in the sensor cable is safe.
+- The perfboard drawing marks the M10–M11 gap that must not be bridged.
+- `gen_pcb.py` puts the last good KiCad files back when a check or an export fails, and
+  replaces `fab/`, the STEP model and the renders only after every export succeeded.
+
+### Documentation
+
+- Corrections from the second review; panel screenshots retaken with board IDs masked
+  (the screenshot build leaves its red corner marker out of the pictures).
 - Sensor housing: an exploded render of the assembly (`render_exploded.png`), made by
   `gen_housing.py`.
 

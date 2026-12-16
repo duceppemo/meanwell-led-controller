@@ -33,7 +33,7 @@ later; older ones only know the ST7789 and leave an ILI9341 screen white). Digi-
 
    <img src="images/panel_calibration.png" width="400" alt="Touch calibration screen with the first red cross at the top left">
 3. **Wi-Fi setup:** the screen shows the name of the panel's own network
-   (`LEDpanel-xxxx`) and an 8-digit password. Join it with a phone; the setup page opens
+   (`LEDpanel-xxxx`) and its password: 10 characters, lower-case letters and digits. Join it with a phone; the setup page opens
    (or browse to `http://192.168.4.1`). Pick your network, enter its password, save. The
    panel restarts and joins your network.
 4. The panel finds the controllers by itself within a few seconds and shows the first
@@ -48,7 +48,8 @@ pio run -e cyd-ota -t upload --upload-port <panel IP>
 **Optional update password.** With none set (the default), anyone on the network can
 update the panel. To require one, set it on the panel's Wi-Fi setup page (*Update
 password*), or over USB on its serial console with `otapass <password>` (`otapass` alone
-removes it). Then put the same password in the `PANEL_OTA_PASS` environment variable
+removes it). The panel restarts about a second after the password changes, so the new
+one takes effect. Then put the same password in the `PANEL_OTA_PASS` environment variable
 before uploading, for example in PowerShell:
 
 ```powershell
@@ -79,7 +80,10 @@ The dashboard shows one controller at a time.
 | **30 min off** | lights off for 30 minutes, then back to Auto by itself |
 
 Changes made elsewhere (web UI, the knob on the controller, the schedule) show on the
-panel within about 2 seconds.
+panel within about 2 seconds. If a command cannot be delivered (the controller does not
+answer, or its settings could not be read for Manual), the panel shows a short message
+saying so instead of silently going back. The message shows only while that controller is
+on screen, not on another one you switched to.
 
 The screen **dims after 1 minute** without a touch and **turns off after 5 minutes**. The
 next touch only wakes it; it does not press anything.
@@ -88,7 +92,8 @@ next touch only wakes it; it does not press anything.
 
 <img src="images/panel_settings.png" width="400" alt="Panel settings screen">
 
-*The panel's IP address and Wi-Fi name are replaced with examples in this screenshot.*
+*The screenshots come from a special build that replaces the panel's IP address, its Wi-Fi
+name, the controllers' IP addresses and the boards' IDs (`xxxx`) with examples.*
 
 | Button | What it does |
 |---|---|
@@ -107,9 +112,11 @@ the panel ever reacts without being touched, choose a firmer level.
 
 - The panel only controls what the dashboard shows. Schedules, effects, controller
   settings, backups and controller updates stay in the [web UI](WEB_UI.md).
-- A controller that gets a new IP address from the router is followed by its hostname.
-  Give controllers distinct hostnames (Settings → Device in their web UI); two boards that
-  both still use the old default `ledctrl` can be confused with each other.
+- A controller that gets a new IP address from the router is followed by its MAC address,
+  so two boards with the same hostname (for example a backup restored onto a second board)
+  stay two entries. Until the panel has heard from a controller once (in a list saved by
+  panel firmware before 0.3.9) it goes by hostname; distinct hostnames (Settings → Device in
+  the web UI) also make the list easier to read.
 - Updates over Wi-Fi need no password unless you set one (see *Optional update
   password* above). Without one, keep the panel on a trusted network.
 - A resistive screen only senses a touch once its top film is pressed against the layer

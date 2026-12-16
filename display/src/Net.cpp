@@ -55,6 +55,24 @@ static String s_scanOptions;
 
 static void bump() { __atomic_fetch_add(&s_version, 1, __ATOMIC_RELAXED); }
 
+// The last command that could not be delivered, for a short message on the screen (lock held).
+static char s_err[40] = "";
+static uint32_t s_errSeq = 0;
+static uint16_t s_errId = 0;   // the controller the command was for: shown only while it is on screen
+static void netError(uint16_t id, const char* msg) {
+  strlcpy(s_err, msg, sizeof(s_err));
+  s_errId = id;
+  s_errSeq++;
+  bump();
+}
+
+uint32_t netLastError(char* out, size_t n, uint16_t* id) {
+  Guard g;
+  strlcpy(out, s_err, n);
+  if (id) *id = s_errId;
+  return s_errSeq;
+}
+
 // ---------------------------------------------------------------- labels
 #ifdef PANEL_SCREENSHOT
 // keep board IDs (the last bytes of their MAC address) and the home network's addresses out
@@ -113,6 +131,47 @@ static void removeAt(int i) {
   s_saveDue = true;
 }
 
+// Whether two statuses are the same controller: by MAC when both know it, else by hostname
+// (case ignored). 1 = same, 0 = different, -1 = cannot tell (neither is known on both sides).
+static int sameCtrl(const CtrlStatus& a, const CtrlStatus& b) {
+  if (a.mac[0] && b.mac[0]) return strcasecmp(a.mac, b.mac) ? 0 : 1;
+  if (a.hostname[0] && b.hostname[0]) return strcasecmp(a.hostname, b.hostname) ? 0 : 1;
+  return -1;
+}
+
+// Two entries turned out to be one controller: `drop` goes, `keep` takes its selection, its
+// pending commands (the newer of each kind) and, if it has none, its controller settings.
+// Returns keep's index after the removal.
+static int mergeEntry(int keep, int drop) {
+  Controller& k = s_ctrl[keep]; const Controller& d = s_ctrl[drop];
+  if (s_selId == d.id) s_selId = k.id;
+  if (!k.cfgOk && d.cfgOk) {
+    k.cfgOk = true; k.cfgAtMs = d.cfgAtMs; k.autoReturnMin = d.autoReturnMin;
+    k.clock12 = d.clock12; k.tempF = d.tempF;
+  }
+  if (!k.st.mac[0] && d.st.mac[0]) strlcpy(k.st.mac, d.st.mac, sizeof(k.st.mac));
+  Pend* pd = nullptr; Pend* pk = nullptr;
+  for (auto& p : s_pend) {
+    if (!p.mode && !p.master) continue;
+    if (p.id == d.id) pd = &p; else if (p.id == k.id) pk = &p;
+  }
+  if (pd && !pk) pd->id = k.id;
+  else if (pd) {
+    bool newer = (int32_t)(pd->at - pk->at) > 0;
+    if (pd->mode && (!pk->mode || newer)) {
+      pk->mode = true; pk->manual = pd->manual; strlcpy(pk->modeName, pd->modeName, sizeof(pk->modeName));
+      pk->timeoutS = pd->timeoutS; memcpy(pk->levels, pd->levels, sizeof(pk->levels)); pk->n = pd->n;
+    }
+    if (pd->master && (!pk->master || newer)) { pk->master = true; pk->masterPct = pd->masterPct; }
+    if (newer) pk->at = pd->at;
+  }
+  uint16_t keepId = k.id;
+  Serial.printf("entries %u and %u are one controller: merged\n", (unsigned)keepId, (unsigned)d.id);
+  removeAt(drop);   // also clears drop's slot, if it still has one
+  s_saveDue = true;
+  return findId(keepId);
+}
+
 static void sortList() {   // by label, so the order on screen is stable; the selection follows the id
   char a[40], b[40];
   for (int i = 1; i < s_count; i++) {
@@ -129,22 +188,32 @@ static void sortList() {   // by label, so the order on screen is stable; the se
 
 // write the known list and the selection when they changed, outside the lock
 static void flushSave() {
-  String known, sel;
+  String known, macs, sel, selMac;
   {
     Guard g;
     if (!s_saveDue) return;
     s_saveDue = false;
-    for (int i = 0; i < s_count; i++) {   // ip=hostname, so an IP change while off is followed
-      if (i) known += ',';
+    // "known": ip=hostname, so an IP change while off is followed; "macs": the MACs in the same
+    // order (empty where not learnt yet), a key of its own so older panel firmware still reads "known"
+    for (int i = 0; i < s_count; i++) {
+      if (i) { known += ','; macs += ','; }
       known += s_ctrl[i].ip.toString();
       if (s_ctrl[i].st.hostname[0]) { known += '='; known += s_ctrl[i].st.hostname; }
+      macs += s_ctrl[i].st.mac;
     }
-    int s = findId(s_selId);   // by hostname when known, so it survives an IP change
-    if (s >= 0) sel = s_ctrl[s].st.hostname[0] ? String(s_ctrl[s].st.hostname) : s_ctrl[s].ip.toString();
+    int s = findId(s_selId);   // by MAC and hostname when known, so it survives an IP change
+    if (s >= 0) {
+      sel = s_ctrl[s].st.hostname[0] ? String(s_ctrl[s].st.hostname) : s_ctrl[s].ip.toString();
+      selMac = s_ctrl[s].st.mac;
+    }
   }
   Preferences p; p.begin("panel", false);
   p.putString("known", known);
+  p.putString("macs", macs);
+  p.putString("macsof", known);   // "macs" belongs to this "known", not to one an older firmware wrote later
   p.putString("sel", sel);
+  p.putString("selmac", selMac);
+  p.putString("selof", sel);      // likewise "selmac" belongs to this "sel"
   p.end();
 }
 
@@ -157,14 +226,14 @@ class CapSink : public Stream {
   size_t write(uint8_t b) override { return write(&b, 1); }
   size_t write(const uint8_t* b, size_t n) override {
     if (s_.length() + n > cap_) { over = true; return 0; }
-    s_.concat((const char*)b, n);
+    if (!s_.concat((const char*)b, n)) { noMem = true; return 0; }   // heap too fragmented
     return n;
   }
   int available() override { return 0; }
   int read() override { return -1; }
   int peek() override { return -1; }
   void flush() override {}
-  bool over = false;
+  bool over = false, noMem = false;
  private:
   String& s_;
   size_t cap_;
@@ -184,7 +253,9 @@ static int httpGet(IPAddress ip, const char* path, String& out) {   // HTTP code
     else {
       out.reserve(size > 0 ? size : 1024);
       CapSink sink(out, MAX_BODY);
-      if (h.writeToStream(&sink) < 0) { code = sink.over ? 413 : -3; out = ""; }
+      // too big: answered, but not like a controller; out of memory or cut off: a failed
+      // read (< 0), never taken for "not a controller"
+      if (h.writeToStream(&sink) < 0) { code = sink.over && !sink.noMem ? 413 : -3; out = ""; }
     }
   }
   h.end();
@@ -211,13 +282,21 @@ static void readConfig(uint16_t id) {
   { Guard g; int i = findId(id); if (i < 0 || s_ctrl[i].ip == IPAddress()) return; ip = s_ctrl[i].ip; }
   String body;
   int code = httpGet(ip, "/api/config", body);
-  JsonDocument filter; filter["knob"]["timeoutMin"] = true; filter["units"] = true;
+  JsonDocument filter; filter["knob"]["timeoutMin"] = true; filter["units"] = true; filter["device"]["hostname"] = true;
   JsonDocument d;
   bool ok = code == 200 && !deserializeJson(d, body, DeserializationOption::Filter(filter));
   Guard g;
   int i = findId(id);
   if (i < 0 || s_ctrl[i].ip != ip) return;
   s_ctrl[i].cfgAtMs = millis() | 1;   // again in 60 s, or in 5 s after a failure
+  // another controller took this address since the last poll: its settings are not this one's.
+  // /api/config carries no MAC, so the hostname tells here; the poll that runs before a command
+  // to a controller not heard from for 2 s compares the MAC.
+  const char* host = d["device"]["hostname"] | "";
+  if (ok && host[0] && s_ctrl[i].st.hostname[0] && strcasecmp(host, s_ctrl[i].st.hostname)) {
+    Serial.printf("%s now answers as %s: config not taken\n", ip.toString().c_str(), host);
+    return;   // the next poll moves the entry off this address
+  }
   if (!ok) { Serial.printf("config of %s not read (%d)\n", ip.toString().c_str(), code); return; }
   s_ctrl[i].cfgOk = true;
   s_ctrl[i].autoReturnMin = constrain((int)(d["knob"]["timeoutMin"] | 0), 0, 1440);
@@ -226,11 +305,13 @@ static void readConfig(uint16_t id) {
   bump();
 }
 
-static bool parseStatus(const String& body, CtrlStatus& st) {
+// 1 = a controller's status, 0 = not a controller, -1 = could not tell (out of memory)
+static int parseStatus(const String& body, CtrlStatus& st) {
   JsonDocument filter;
   filter["name"] = true; filter["master"] = true;
   filter["time"]["now"] = true; filter["time"]["known"] = true;
   filter["sensors"]["temp"] = true; filter["sensors"]["hum"] = true; filter["wifi"]["hostname"] = true;
+  filter["wifi"]["mac"] = true;
   JsonObject e = filter["engine"].to<JsonObject>();
   e["mode"] = true; e["manualSource"] = true; e["modeTimeoutS"] = true; e["profile"] = true;
   e["shutdown"] = true; e["thermal"] = true;
@@ -238,14 +319,17 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
   c["name"] = true; c["enabled"] = true; c["output"] = true; c["target"] = true; c["manual"] = true; c["base"] = true;
 
   JsonDocument d;
-  if (deserializeJson(d, body, DeserializationOption::Filter(filter))) return false;
+  DeserializationError err = deserializeJson(d, body, DeserializationOption::Filter(filter));
+  if (err == DeserializationError::NoMemory) return -1;
+  if (err) return 0;
   JsonObjectConst eng = d["engine"];
-  if (eng.isNull() || !eng["mode"].is<const char*>()) return false;   // not an LED controller
+  if (eng.isNull() || !eng["mode"].is<const char*>()) return 0;   // not an LED controller
 
   st = CtrlStatus();
   st.valid = true;
   strlcpy(st.name, d["name"] | "", sizeof(st.name));
   strlcpy(st.hostname, d["wifi"]["hostname"] | "", sizeof(st.hostname));
+  strlcpy(st.mac, d["wifi"]["mac"] | "", sizeof(st.mac));
   strlcpy(st.mode, eng["mode"] | "", sizeof(st.mode));
   strlcpy(st.source, eng["manualSource"] | "", sizeof(st.source));
   strlcpy(st.profile, eng["profile"] | "", sizeof(st.profile));
@@ -270,7 +354,7 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
     s.manual = ch["manual"] | 0.0f;
     s.base = ch["base"].is<float>() ? ch["base"].as<float>() : (scale > 0.01f ? min(100.0f, s.output / scale) : s.output);
   }
-  return true;
+  return 1;
 }
 
 // Poll one address. 1 = answered as a controller, 0 = answered but is not one,
@@ -278,32 +362,40 @@ static bool parseStatus(const String& body, CtrlStatus& st) {
 static int poll(IPAddress ip, bool allowAdd) {
   String body; CtrlStatus st;
   int code = httpGet(ip, "/api/status", body);
-  bool ok = code == 200 && parseStatus(body, st);
-  int result = ok ? 1 : (code > 0 ? 0 : -1);
+  // a reply other than 200 (404, too big, ...) came from a device that is not a controller;
+  // no reply, a cut-off one or no memory to read it is "no answer"
+  int parsed = code == 200 ? parseStatus(body, st) : (code > 0 ? 0 : -1);
+  bool ok = parsed == 1;
+  int result = ok ? 1 : (parsed == 0 ? 0 : -1);   // out of memory counts as no answer
   Guard g;
   int i = findIp(ip);
-  if (ok && st.hostname[0]) {
+  if (ok && (st.mac[0] || st.hostname[0])) {
     // The router gave this address to a different controller: the entry that had it keeps
     // its settings and loses the address until it is found again; this one is another
     // controller, with its own entry and settings.
-    if (i >= 0 && s_ctrl[i].st.hostname[0] && strcasecmp(s_ctrl[i].st.hostname, st.hostname)) {
-      Serial.printf("%s is now %s, no longer %s\n", ip.toString().c_str(), st.hostname, s_ctrl[i].st.hostname);
+    if (i >= 0 && sameCtrl(s_ctrl[i].st, st) == 0) {
+      Serial.printf("%s is now %s %s, no longer %s %s\n", ip.toString().c_str(), st.hostname, st.mac,
+                    s_ctrl[i].st.hostname, s_ctrl[i].st.mac);
       s_ctrl[i].ip = IPAddress(); s_ctrl[i].online = false; s_ctrl[i].failures = 2;
       s_saveDue = true;
       i = -1;
       allowAdd = true;   // the controller that answered is known to be one: list it at once
     }
-    // The same controller under an older address (or one it lost): move that entry here.
-    // Only an entry that stopped answering, so two boards sharing a hostname both stay.
+    // The same controller in other entries (an older address, or one it lost): the entry at
+    // this address, or else the first of them, moves here and the rest merge into it. With
+    // the hostname alone (a MAC not learnt yet) two boards may share it (a backup restored
+    // onto a second board): an entry still answering at its own address is left alone.
+    bool moved = false;
     for (int j = 0; j < s_count; j++) {
-      if (j == i || strcasecmp(s_ctrl[j].st.hostname, st.hostname)) continue;
-      if (s_ctrl[j].online && s_ctrl[j].ip != IPAddress()) continue;
-      if (i < 0) { s_ctrl[j].ip = ip; i = j; s_saveDue = true; }
-      else {   // an entry for this address exists too (e.g. remembered without a hostname)
-        if (s_selId == s_ctrl[j].id) s_selId = s_ctrl[i].id;
-        removeAt(j); i = findIp(ip);
+      if (j == i || sameCtrl(s_ctrl[j].st, st) != 1) continue;
+      bool byMac = s_ctrl[j].st.mac[0] && st.mac[0];
+      if (!byMac) {
+        if (moved) continue;   // one move by hostname at most
+        if (s_ctrl[j].online && s_ctrl[j].ip != IPAddress()) continue;
+        if (i >= 0 && (s_ctrl[i].st.hostname[0] || s_ctrl[i].st.mac[0]) && s_ctrl[j].ip != IPAddress()) continue;
       }
-      break;
+      if (i < 0) { s_ctrl[j].ip = ip; i = j; moved = true; s_saveDue = true; }
+      else { i = mergeEntry(i, j); moved = true; j = -1; }   // indices shifted: scan again
     }
   }
   if (i < 0) {
@@ -322,9 +414,12 @@ static int poll(IPAddress ip, bool allowAdd) {
   Controller& c = s_ctrl[i];
   char before[40], after[40];
   ctrlLabel(c, before, sizeof(before));
-  if (ok && strcmp(c.st.hostname, st.hostname)) s_saveDue = true;   // learnt (or changed) hostname
+  if (ok && (strcmp(c.st.hostname, st.hostname) || (st.mac[0] && strcasecmp(c.st.mac, st.mac)))) s_saveDue = true;   // learnt (or changed) hostname or MAC
   c.lastTryMs = millis();
-  if (ok) { c.st = st; c.online = true; c.failures = 0; c.lastOkMs = millis(); }
+  if (ok) {
+    if (!st.mac[0]) strlcpy(st.mac, c.st.mac, sizeof(st.mac));   // a status without one keeps the learnt MAC
+    c.st = st; c.online = true; c.failures = 0; c.lastOkMs = millis();
+  }
   else if (c.failures < 255 && ++c.failures >= 2) c.online = false;
   ctrlLabel(c, after, sizeof(after));
   if (strcmp(before, after)) sortList();   // a name arrived or changed
@@ -360,9 +455,12 @@ static void modeBody(const Pend& p, uint32_t timeoutS, char* body, size_t n) {
 
 // Send one pending command. Manual waits until the controller's knob timeout is known, so
 // it is never sent as "stay in Manual" by mistake; after 8 s without it the command is dropped.
+// A controller not heard from for 2 s is polled first, so a command never reaches another
+// controller that took its address in the meantime.
 static bool sendPending() {
-  for (int attempt = 0; attempt < 2; attempt++) {
-    char body[240]; const char* path = nullptr; IPAddress ip; uint16_t cfgId = 0;
+  bool checked = false, cfgTried = false;   // each at most once per call
+  for (int attempt = 0; attempt < 3; attempt++) {
+    char body[240]; const char* path = nullptr; IPAddress ip; uint16_t cfgId = 0, checkId = 0, sentId = 0;
     {
       Guard g;
       int k = -1;
@@ -373,17 +471,22 @@ static bool sendPending() {
       if (k < 0) return false;
       Pend& p = s_pend[k];
       int i = findId(p.id);
-      if (i < 0 || s_ctrl[i].ip == IPAddress()) { p = Pend(); return true; }   // gone, or address unknown
+      if (i < 0 || s_ctrl[i].ip == IPAddress()) {   // gone, or its address went to another controller
+        uint16_t id = p.id; p = Pend(); netError(id, "Not sent: moved"); return true;
+      }
       const Controller& c = s_ctrl[i];
-      ip = c.ip;
-      if (p.mode && p.manual && !c.cfgOk) {
+      ip = c.ip; sentId = p.id;
+      if (!checked && millis() - c.lastOkMs > 2000) checkId = p.id;
+      else if (!c.online) { p = Pend(); netError(sentId, "Not sent: offline"); return true; }
+      else if (p.mode && p.manual && !c.cfgOk) {
         if ((int32_t)(millis() - p.at) > 8000) {
           Serial.printf("Manual for %s not sent: its settings could not be read\n", ip.toString().c_str());
           p.mode = false;
           if (!p.master) s_pendNext = (k + 1) % MAX_PEND;
+          netError(sentId, "Manual not sent");
           return true;
         }
-        if (attempt == 0 && (!c.cfgAtMs || millis() - c.cfgAtMs > 2000)) cfgId = p.id;
+        if (!cfgTried && (!c.cfgAtMs || millis() - c.cfgAtMs > 2000)) cfgId = p.id;
         else { s_pendNext = (k + 1) % MAX_PEND; return false; }   // others first, this one shortly
       } else if (p.mode) {
         modeBody(p, p.manual ? c.autoReturnMin * 60UL : p.timeoutS, body, sizeof(body));
@@ -394,30 +497,41 @@ static bool sendPending() {
       }
       if (path && !p.mode && !p.master) s_pendNext = (k + 1) % MAX_PEND;
     }
-    if (cfgId) { readConfig(cfgId); continue; }
-    httpPost(ip, path, body);
+    // poll first: it moves the entry off this address if another controller answers there,
+    // and marks it offline if nothing does; the next pass then sends or drops the command
+    if (checkId) { checked = true; poll(ip, false); continue; }
+    if (cfgId) { cfgTried = true; readConfig(cfgId); continue; }
+    if (!httpPost(ip, path, body)) { Guard g; netError(sentId, "Command failed"); }
     poll(ip, false);
     return true;
   }
-  return false;
+  return true;   // did some work (a check or a config read); the command goes on the next call
 }
 
 // ---------------------------------------------------------------- discovery
 // Addresses that answered but are not controllers (or did not answer) are not probed again
 // for a while; "Search again" clears the list.
-struct Skip { IPAddress ip; uint32_t until; };
+// Start and length rather than an end time: millis() - start never wraps into a false hit.
+struct Skip { IPAddress ip; uint32_t start = 0, dur = 0; };
 static Skip s_skip[16];
+static bool skipLive(Skip& s) {
+  if (s.dur && millis() - s.start >= s.dur) s = Skip();   // expired: free the slot
+  return s.dur != 0;
+}
 static bool skipped(IPAddress ip) {
-  for (auto& s : s_skip) if (s.ip == ip && (int32_t)(s.until - millis()) > 0) return true;
+  for (auto& s : s_skip) if (skipLive(s) && s.ip == ip) return true;
   return false;
 }
 static void skip(IPAddress ip, uint32_t ms) {
-  Skip* slot = &s_skip[0];
-  for (auto& s : s_skip) {
-    if (s.ip == ip) { slot = &s; break; }
-    if ((int32_t)(s.until - slot->until) < 0) slot = &s;
+  Skip* slot = nullptr;
+  for (auto& s : s_skip) if (skipLive(s) && s.ip == ip) { slot = &s; break; }       // renew
+  if (!slot) for (auto& s : s_skip) if (!skipLive(s)) { slot = &s; break; }         // a free slot
+  if (!slot) {                                                                       // the one with least time left
+    slot = &s_skip[0];
+    for (auto& s : s_skip)
+      if (s.dur - (millis() - s.start) < slot->dur - (millis() - slot->start)) slot = &s;
   }
-  slot->ip = ip; slot->until = millis() + ms;
+  slot->ip = ip; slot->start = millis(); slot->dur = ms;
 }
 
 static bool s_hitUnreachable = false;   // an mDNS hit did not answer: search again sooner
@@ -487,6 +601,7 @@ static void worker(void*) {
     if (s_search && discoveryDone()) { lastDiscovery = millis(); continue; }
 
     if (sendPending()) continue;
+    now = millis();   // sendPending may have read a config: times stamped since are not "in the future"
     // the shown controller: every 1.5 s, every 5 s while it does not answer
     if (selIp != IPAddress() && now - selTry > (selOnline ? 1500u : 5000u)) { poll(selIp, false); continue; }
     // the shown controller's auto-return time and units: at once after a selection, then every
@@ -625,11 +740,20 @@ void netBegin() {
   Preferences p; p.begin("panel", false);
   auto get = [&](const char* k) { return p.isKey(k) ? p.getString(k, "") : String(); };
   s_ssid = get("ssid"); s_pass = get("pass"); s_otaPass = get("otapass");
-  String known = get("known"), sel = get("sel");
+  String known = get("known"), macs = get("macs"), sel = get("sel"), selMac = get("selmac");
+  if (get("macsof") != known) { macs = ""; selMac = ""; }   // the list was rewritten without them
+  if (get("selof") != sel) selMac = "";                       // the selection was changed without it
   p.end();
   // remembered controllers come back at once, before discovery has run
+  auto nth = [](const String& list, int k) {   // the k-th comma-separated item, or ""
+    int start = 0;
+    for (; k > 0 && start >= 0; k--) { start = list.indexOf(',', start); if (start >= 0) start++; }
+    if (start < 0) return String();
+    int comma = list.indexOf(',', start);
+    return list.substring(start, comma < 0 ? list.length() : comma);
+  };
   int start = 0;
-  while (start < (int)known.length() && s_count < MAX_CTRL) {
+  for (int k = 0; start < (int)known.length() && s_count < MAX_CTRL; k++) {
     int comma = known.indexOf(',', start); if (comma < 0) comma = known.length();
     String item = known.substring(start, comma);   // "ip" (before 0.3.2) or "ip=hostname"
     int eq = item.indexOf('=');
@@ -637,10 +761,16 @@ void netBegin() {
     if (ip.fromString(eq < 0 ? item : item.substring(0, eq)) && (ip == IPAddress() ? eq >= 0 : findIp(ip) < 0)) {
       int i = addEntry(ip);
       if (eq >= 0) strlcpy(s_ctrl[i].st.hostname, item.c_str() + eq + 1, sizeof(s_ctrl[i].st.hostname));
+      // "macs" (0.3.9): the k-th item's MAC. A list saved before 0.3.9 has none: its entries
+      // learn theirs from their first answer.
+      String m = nth(macs, k);
+      if (m.length() == 17) strlcpy(s_ctrl[i].st.mac, m.c_str(), sizeof(s_ctrl[i].st.mac));
     }
     start = comma + 1;
   }
-  // the selection: saved as a hostname (0.3.8) or as an IP (before)
+  // the selection: saved as a MAC (0.3.9), a hostname (0.3.8) or an IP (before)
+  for (int i = 0; i < s_count && !s_selId; i++)
+    if (selMac.length() && selMac.equalsIgnoreCase(s_ctrl[i].st.mac)) s_selId = s_ctrl[i].id;
   for (int i = 0; i < s_count && !s_selId; i++)
     if (sel.length() && (sel.equalsIgnoreCase(s_ctrl[i].st.hostname) || sel == s_ctrl[i].ip.toString())) s_selId = s_ctrl[i].id;
   if (s_count && !s_selId) s_selId = s_ctrl[0].id;

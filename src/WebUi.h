@@ -8,4 +8,5 @@
 void webBegin();
 void webLoop();
 void webRequestFactoryReset();
+void webNoteArduinoOta(bool active);   // an ArduinoOTA session started / is writing (true) or ended (false)
 void webQueueWifiConnect(const char* ssid, const char* pass);   // e.g. from BLE: applied in loop()   // also used by the button

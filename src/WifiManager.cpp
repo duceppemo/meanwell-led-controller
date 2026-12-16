@@ -4,12 +4,19 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <ArduinoOTA.h>
+#include "WebUi.h"
 
 static DNSServer s_dns;
 static bool s_ap = false, s_otaReady = false, s_mdns = false;
 static uint32_t s_staAttemptAt = 0, s_apStartedAt = 0, s_connectedAt = 0;
+static uint32_t s_staTriedAt = 0;            // last real connection attempt (beginSTA or a lost link)
 static String s_apSsid;
+static char s_mdnsName[33] = "";             // the name mDNS announces (boot hostname until mDNS starts)
 static const uint32_t STA_TIMEOUT = 20000, STA_RETRY = 120000, AP_LINGER = 180000;
+// While someone is on the setup network the retries wait for them to leave, but never longer
+// than this: a phone left on it (an open AP, "stay connected") must not keep the board off
+// the home network for good.
+static const uint32_t STA_RETRY_MAX = 15 * 60000UL;
 // After new credentials are saved and work, the AP closes this long after the connection,
 // instead of after AP_LINGER: phones stay on the AP until it goes away.
 static const uint32_t AP_CLOSE_AFTER_SAVE = 60000;
@@ -18,15 +25,24 @@ static uint32_t s_attempt = 0;               // counts wifiConnect() calls, so a
 static volatile uint8_t s_lastReason = 0;    // last STA disconnect reason (esp_wifi wifi_err_reason_t)
 
 String wifiApSsid() { return s_apSsid; }
+const char* wifiMdnsName() { return s_mdnsName; }
 bool wifiIsAP() { return s_ap; }
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }
 
 static void startServices() {
   if (!s_mdns) {
-    if (MDNS.begin(cfg.hostname)) { MDNS.addService("http", "tcp", 80); s_mdns = true; }
+    if (MDNS.begin(cfg.hostname)) {
+      MDNS.addService("http", "tcp", 80); s_mdns = true;
+      strlcpy(s_mdnsName, cfg.hostname, sizeof(s_mdnsName));
+    }
   }
   if (!s_otaReady) {
     ArduinoOTA.setHostname(cfg.hostname);
+    // keep the web upload path from taking an ArduinoOTA session for an abandoned upload
+    ArduinoOTA.onStart([]() { webNoteArduinoOta(true); });
+    ArduinoOTA.onProgress([](unsigned int, unsigned int) { webNoteArduinoOta(true); });
+    ArduinoOTA.onEnd([]() { webNoteArduinoOta(false); });
+    ArduinoOTA.onError([](ota_error_t) { webNoteArduinoOta(false); });
     ArduinoOTA.begin();
     s_otaReady = true;
   }
@@ -72,7 +88,7 @@ static void beginSTA() {
   s_lastReason = 0;
   WiFi.setAutoReconnect(true);   // retries within this attempt (first AUTH_FAIL, lost beacons)
   WiFi.begin(cfg.ssid, cfg.pass);
-  s_staAttemptAt = millis();
+  s_staAttemptAt = s_staTriedAt = millis();
   s_staIdle = false;
   log_i("connecting to %s", cfg.ssid);
 }
@@ -92,6 +108,9 @@ static void idleSTA() {
 
 void wifiBegin() {
   s_apSsid = String("LEDctrl-") + deviceId();
+  // the boot-time name until mDNS starts: a rename on the setup AP before the first home
+  // connection must not lock out a page still addressed by the old name (WebUi host check)
+  strlcpy(s_mdnsName, cfg.hostname, sizeof(s_mdnsName));
   WiFi.persistent(false);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
@@ -117,13 +136,14 @@ void wifiLoop() {
     if (s_ap && (s_closeAfterSave ? millis() - s_connectedAt > AP_CLOSE_AFTER_SAVE
                                   : millis() - s_apStartedAt > AP_LINGER && millis() - s_connectedAt > 30000)) stopAP();
   } else {
-    if (s_connectedAt) { s_connectedAt = 0; s_staAttemptAt = millis(); log_w("STA link lost"); }  // grace period before AP
+    if (s_connectedAt) { s_connectedAt = 0; s_staAttemptAt = s_staTriedAt = millis(); log_w("STA link lost"); }  // grace period before AP
     if (!s_ap && (!cfg.ssid[0] || millis() - s_staAttemptAt > STA_TIMEOUT)) wifiStartAP();
     if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_TIMEOUT) idleSTA();
     // retrying scans other channels and drops phones on the AP for a moment: wait while
-    // someone is connected to it (probably configuring the board)
+    // someone is connected to it (probably configuring the board), up to STA_RETRY_MAX
     if (s_ap && cfg.ssid[0] && millis() - s_staAttemptAt > STA_RETRY) {
-      if (WiFi.softAPgetStationNum() == 0) beginSTA(); else s_staAttemptAt = millis();
+      if (WiFi.softAPgetStationNum() == 0 || millis() - s_staTriedAt > STA_RETRY_MAX) beginSTA();
+      else s_staAttemptAt = millis();
     }
   }
 }

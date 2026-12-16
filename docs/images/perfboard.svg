@@ -448,8 +448,8 @@
 <circle cx="189.5984251968504" cy="290.73228346456693" r="6.7" fill="none" stroke="#d4a017" stroke-width="1.8"/>
 <circle cx="189.5984251968504" cy="290.73228346456693" r="4.3" fill="none" stroke="#8250df" stroke-width="1.8"/>
 <circle cx="189.5984251968504" cy="290.73228346456693" r="1.9" fill="none" stroke="#1f2328" stroke-width="1.8"/>
-<text class="lbl" x="189.6" y="321.7" text-anchor="middle">R5</text>
-<text class="tiny halo" x="189.6" y="330.7" text-anchor="middle">47 Ω</text>
+<text class="lbl" x="185.1" y="282.8" text-anchor="middle">R5</text>
+<text class="tiny halo" x="193.1" y="282.8">47 Ω</text>
 <path d="M207.5984251968504,308.73228346456693 L225.5984251968504,308.73228346456693" stroke="#8c959f" stroke-width="2"/>
 <circle cx="225.5984251968504" cy="308.73228346456693" r="3" fill="#afb8c1" stroke="#57606a"/>
 <circle cx="207.5984251968504" cy="308.73228346456693" r="8.9" fill="#e6c98f" stroke="#8a6d2b" stroke-width="1"/>
@@ -891,6 +891,7 @@
 <text class="lbl" x="888.7952755905512" y="168.73228346456693" text-anchor="middle">J4</text>
 <text class="lbl" x="771.7952755905512" y="378.4322834645669" text-anchor="middle">J3</text>
 <text class="lbl" x="600.7952755905512" y="192.13228346456694" text-anchor="middle">J2</text>
+<path d="M758.7952755905512,295.73228346456693 L766.7952755905512,303.73228346456693 M758.7952755905512,303.73228346456693 L766.7952755905512,295.73228346456693" stroke="#cf222e" stroke-width="2.2" stroke-linecap="round"/>
 <text class="lbl" x="654.7952755905512" y="196.63228346456694" text-anchor="middle" fill="#57606a">R1</text>
 <text class="lbl" x="726.7952755905512" y="286.63228346456697" text-anchor="middle" fill="#57606a">R2</text>
 <text class="lbl" x="808.6952755905513" y="312.73228346456693" text-anchor="middle" fill="#57606a">R3</text>
@@ -918,6 +919,8 @@
 <path d="M805,409 L823,409" stroke="#1a7f37" stroke-width="5" stroke-linecap="round"/>
 <text class="s" x="829" y="413">knob D2–D4</text>
 <text class="s" x="40" y="431">Grey joints on the XIAO are unused pins: solder the header pin but run no wire to it. Resistor bodies, W1 and the XIAO bridge over the wires below them.</text>
+<path d="M41,440 L49,448 M41,448 L49,440" stroke="#cf222e" stroke-width="2.2" stroke-linecap="round"/>
+<text class="s" x="56" y="448">No joint between M10 and M11: 3.3 V stops at M10 and the sensor's 3.3 V starts at M11, behind R5. A bridge there bypasses R5.</text>
 <rect class="box" x="40" y="457" width="435.0" height="470" rx="8"/>
 <text class="t h" x="56" y="481">Parts</text>
 <text class="t" x="56" y="503" font-size="12" font-weight="600">U1</text>
@@ -935,7 +938,7 @@
 <text class="t" x="56" y="650" font-size="12" font-weight="600">R4</text>
 <text class="t" x="92" y="650" font-size="12">4.7 kΩ ¼ W, standing: SCL pull-up</text>
 <text class="t" x="56" y="671" font-size="12" font-weight="600">R5</text>
-<text class="t" x="92" y="671" font-size="12">47 Ω ¼ W, standing: sensor 3.3 V feed (J3 VIN)</text>
+<text class="t" x="92" y="671" font-size="12">47 Ω ½ W, standing: sensor 3.3 V feed (J3 VIN)</text>
 <text class="t" x="56" y="692" font-size="12" font-weight="600">J2</text>
 <text class="t" x="92" y="692" font-size="12">2-way screw terminal 5.08 mm, entries to the right:</text>
 <text class="t" x="92" y="713" font-size="12">RJ12 pin 5 DIM− (top), pin 2 DIM+; its pins may need</text>

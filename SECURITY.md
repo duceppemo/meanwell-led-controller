@@ -17,8 +17,13 @@ The controller and the panel are meant for a trusted home network. By design:
 - in the optional `esp32dev-ble` build, Wi-Fi details can be sent over Bluetooth by anyone in
   range, but only while that access point is up.
 
-A firmware update that does not come up properly (no Wi-Fi and no access point within about
-a minute, or a crash) is rolled back to the previous version at the next restart.
+A new firmware is kept once it has run for more than 60 s and a network (your Wi-Fi or its
+own setup network) has stayed up for 15 s in a row. If it crashes or loses power before
+that, the next start goes back to the previous version. After 3 minutes, if no network is
+up and none has yet stayed up for 15 s, the board restarts into the previous version by
+itself; a network that is up at that moment gets its chance first. A reboot or factory
+reset requested from the web UI or the button, and the start of another *web* upload, keep
+the running version first.
 
 The protections that do exist, and how to set the device up safely, are in the Security
 section of [docs/WEB_UI.md](docs/WEB_UI.md#security). Never expose a controller to the

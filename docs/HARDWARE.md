@@ -201,8 +201,10 @@ name when you flip the board.
 - J3 goes to the enclosure's 3.5 mm 4-pole (TRRS) jack, and the SHT31-D hangs from it on
   about 1 m of cable (see [Temperature and humidity sensor](#temperature-and-humidity-sensor)).
   R3 and R4 (4.7 kΩ) are extra pull-ups on SDA and SCL, for the 1 m cable; the breakout has
-  its own 10 kΩ on both lines. R5 (47 Ω) feeds the sensor's 3.3 V (J3 VIN), so a short in the
-  plug or the cable can't pull the XIAO's 3.3 V down and reset it. R3 to R5 stand on end,
+  its own 10 kΩ on both lines. R5 (47 Ω, ½ W) feeds the sensor's 3.3 V (J3 VIN), so a short in
+  the plug or the cable can't pull the XIAO's 3.3 V down and reset it. R3 stays on the XIAO's
+  own 3.3 V: at 47 Ω the sensor's supply is at most about 0.14 V lower, which its inputs take.
+  If R5 is ever raised (100 Ω or more), move R3 to the sensor's 3.3 V too. R3 to R5 stand on end,
   with the body over the hole the drawing circles; 3.3 V and the sensor's 3.3 V are separate
   wires, so leave holes M10 and M11 unbridged.
 - There is no relay header. With one channel, D5 is free if you want to wire a relay
@@ -242,8 +244,11 @@ so its height can follow the plants:
 | sleeve | GND | GND | GND |
 
 - A 3.5 mm plug briefly touches the wrong contacts while it slides in. R5 limits the current
-  when ring 2 (3.3 V) brushes the sleeve (GND), about 70 mA, so the controller should keep
-  running, and it also protects against a crushed cable. Still, plug it in with the USB
+  when ring 2 (3.3 V) brushes the sleeve (GND) to about 70 mA, so the controller should keep
+  running. A crushed cable that shorts for good puts 3.3² / 47 ≈ 0.23 W in R5 for as long as
+  it lasts: that is why R5 is a ½ W part, which takes it continuously (a ¼ W one would run
+  near its limit, hot, in a closed box). The sensor stops answering, so the firmware shows
+  no reading. Still, plug it in with the USB
   power off when you can: that has not been tried on hardware yet.
 - The firmware reads it every 10 s at 100 kHz. R3 and R4 in parallel with the breakout's
   10 kΩ give each line about 3.2 kΩ, which keeps the rising edges well within the I2C limit

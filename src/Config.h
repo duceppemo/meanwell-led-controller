@@ -73,6 +73,14 @@ bool configLoad();        // NVS, or a config.json left on LittleFS by older fir
 bool configSave();        // NVS: survives web UI (filesystem) updates
 void configErase();       // factory reset of settings and schedules
 const char* deviceId();   // last two bytes of the Wi-Fi MAC as 4 hex digits, e.g. "A1B2"
+// Build target, e.g. "xiao-c3": written into backups, so a restore onto another board type
+// can leave the pins alone (the same GPIO number is a different pin there).
+const char* boardId();
+// Settings the most recent configFromJson() refused or changed, "; "-joined ("" when none).
+const char* configWarnings();
+// What configLoad() refused or changed in the stored settings at boot ("" when none). Kept
+// apart from configWarnings(), which every later configFromJson() overwrites.
+const char* configBootWarnings();
 
 // True if `pin` is -1 (unused) or a GPIO this chip can use for that direction. Excludes
 // the SPI flash / PSRAM and USB pins: driving those crashes or disconnects the board.

@@ -21,7 +21,8 @@ panel can drive every controller on the network.
   *Cancel* (or 10 min without anyone connected, 30 min at most) goes back to the saved network.
 - **Finds the controllers** by mDNS (`_http._tcp`) and keeps the ones whose
   `/api/status` looks like a controller. It remembers them, so they come back at once
-  after a restart, and follows a controller to a new IP address by its hostname.
+  after a restart, and follows a controller to a new IP address by its MAC address
+  (by its hostname until the MAC is learnt from its first answer).
   *Search again* repeats the search, *Forget offline* drops the ones that do not answer.
 - **Dashboard** for one controller at a time, `<` / `>` to switch:
   - mode (Auto with the active profile, Manual with the knob note, Off with the time
@@ -115,9 +116,16 @@ and an `X-Requested-With` header, always addressed by IP. Each controller has it
 command slot, so switching controllers never redirects or drops a command. Manual waits
 until that controller's `/api/config` has been read, so it always carries the right
 auto-return time; it is dropped after 8 s if the settings cannot be read. Controllers are
-told apart by hostname: when the router gives one controller's address to another, the
-panel keeps them apart. Discovery runs in the background, so a search never delays a tap,
-and devices that answer but are not controllers are not asked again for an hour.
+told apart by MAC address (`wifi.mac` in `/api/status`, saved with the list; by hostname
+until it is known): when the router gives one controller's address to another, the panel
+keeps them apart, two boards that share a hostname stay two entries, and entries that turn
+out to be one controller merge, keeping its settings and waiting commands. A controller not
+heard from for 2 s is polled before a command goes to its address, so the command never
+reaches another controller. A command that does not get through (no answer, dropped Manual,
+error from the controller) shows for 5 s in red where the clock is, only while that
+controller is on screen. Discovery runs in the background, so a search never delays a tap,
+and devices that answer but are not controllers (any reply other than a controller's
+status, a 404 too) are not asked again for an hour.
 
 Updates over Wi-Fi have no password unless one is set (see *Optional update password*
 above); without one, keep the panel on a trusted network.

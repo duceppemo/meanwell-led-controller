@@ -131,14 +131,18 @@ static float thermalFactor() {
   return f;
 }
 
-// A start stamped before the clock was set (first boot without NTP) holds a time near
-// 1970: it would count as years ago and skip acclimation. Hold the start level until the
-// clock is known, then restart the count from that moment.
+// startEpoch 0: never started (older firmware let Enabled be ticked without a start), so
+// full level, as before. 1 = "start when the clock is known": hold the start level until
+// then, and count from that moment. 2..EPOCH_VALID-1 is an uptime that 0.3.4's "Start now"
+// stored before the clock was set: that acclimation began long ago and cannot be placed in
+// time, so it counts as finished rather than starting over at the low level.
 static const uint32_t EPOCH_VALID = 1600000000UL;   // 2020-09: anything earlier is uptime
 static float acclFactor() {
   if (!cfg.acclEnabled) return 1.0f;
   time_t now = timeNow();
-  if (cfg.acclStartEpoch < EPOCH_VALID) {
+  if (cfg.acclStartEpoch == 0) return 1.0f;   // enabled but never started (0.3.4 and older)
+  if (cfg.acclStartEpoch != 1 && cfg.acclStartEpoch < EPOCH_VALID) return 1.0f;   // legacy uptime
+  if (cfg.acclStartEpoch == 1) {              // waiting for the clock
     if (!timeKnown() || (uint32_t)now < EPOCH_VALID) return cfg.acclStart / 100.0f;
     cfg.acclStartEpoch = (uint32_t)now;
     configSave();                         // once: the start must survive a reboot

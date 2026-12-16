@@ -33,6 +33,8 @@ uint16_t s_selId = 0;
 char s_msg[64] = "";                 // one-line feedback on the settings screen
 uint32_t s_msgAt = 0;                // when it was set: it gives way to the pressure line after 5 s
 uint32_t s_wifiArmUntil = 0;         // "Wi-Fi setup" needs a second tap within 4 s
+char s_netMsg[40] = "";              // a command that did not get through: shown on the dashboard for 5 s
+uint32_t s_netMsgAt = 0, s_netErrSeen = 0;
 
 // visible channel rows: indexes of enabled channels, at most 3, plus how many more exist
 int s_rows[3], s_nRows = -1, s_more = 0;
@@ -250,11 +252,13 @@ void dashDynamic() {
   }
   float t = c->tempF ? st.temp * 9 / 5 + 32 : st.temp;
   char u = c->tempF ? 'F' : 'C';
-  if (!c->online) snprintf(info, sizeof(info), "not answering");
+  bool warn = !c->online || s_netMsg[0];
+  if (s_netMsg[0]) snprintf(info, sizeof(info), "%s", s_netMsg);
+  else if (!c->online) snprintf(info, sizeof(info), "not answering");
   else if (st.hasTemp && st.hasHum) snprintf(info, sizeof(info), "%s %.1f%c %.0f%%", hhmm, t, u, st.hum);
   else if (st.hasTemp) snprintf(info, sizeof(info), "%s  %.1f %c", hhmm, t, u);
   else snprintf(info, sizeof(info), "%s", hhmm);
-  text(2, 172, 36, 142, 24, info, c->online ? MUTED : DANGER, BG, Datum::middle_right);
+  text(2, 172, 36, 142, 24, info, warn ? DANGER : MUTED, BG, Datum::middle_right);
 
   bool manual = isManual(c);
   for (int r = 0; r < s_nRows; r++) {
@@ -574,9 +578,18 @@ void uiLoop() {
     s_n = netControllers(s_list, MAX_CTRL, &sel);
     uint16_t id = s_n ? s_list[sel].id : 0;
     s_sel = sel;
-    if (id != s_selId) { s_selId = id; s_full = true; clearHolds(); cancelDrag(); }
+    // another controller on screen: a message about the last one's command goes
+    if (id != s_selId) { s_selId = id; s_full = true; clearHolds(); cancelDrag(); s_netMsg[0] = 0; }
     s_changed = true;
+    char m[40]; uint16_t errId = 0;
+    uint32_t seq = netLastError(m, sizeof(m), &errId);
+    if (seq != s_netErrSeen) {
+      s_netErrSeen = seq;
+      // shown only when it is about the controller on screen, not one switched away from
+      if (errId == s_selId) { strlcpy(s_netMsg, m, sizeof(s_netMsg)); s_netMsgAt = millis(); }
+    }
   }
+  if (s_netMsg[0] && millis() - s_netMsgAt > 5000) { s_netMsg[0] = 0; s_changed = true; }
   NetState ns = netState();
   Screen want = ns == NetState::Portal ? S_SETUP
               : s_settings ? S_SETTINGS

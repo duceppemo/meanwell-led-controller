@@ -114,11 +114,17 @@ void sensorsLoop() {
 }
 
 // Cleared once stale, so millis() wrapping round (49.7 days) cannot make it fresh again.
+// The web server task posts new values: test and clear in one step, so a post that lands
+// in between is never wiped.
+static portMUX_TYPE s_extMux = portMUX_INITIALIZER_UNLOCKED;
 static bool extFresh() {
-  if (isnan(s_extT) && isnan(s_extH)) return false;
-  if (millis() - s_extAt < EXT_STALE_MS) return true;
-  s_extT = s_extH = NAN;
-  return false;
+  bool fresh;
+  portENTER_CRITICAL(&s_extMux);
+  if (isnan(s_extT) && isnan(s_extH)) fresh = false;
+  else if (millis() - s_extAt < EXT_STALE_MS) fresh = true;
+  else { s_extT = s_extH = NAN; fresh = false; }
+  portEXIT_CRITICAL(&s_extMux);
+  return fresh;
 }
 
 bool  sensorLocalPresent() { return !isnan(s_shtT) || s_present; }
@@ -146,4 +152,13 @@ const char* sensorSource() {
   if (!isnan(s_extT) && extFresh()) return "external";
   return nullptr;
 }
-void sensorsSetExternal(float t, float h) { s_extT = t; s_extH = h; s_extAt = millis(); }
+// A posted value drives thermal protection: refuse ones no sensor could give (a °F value,
+// a typo), the same range the DS18B20 path accepts.
+bool sensorsSetExternal(float t, float h) {
+  if (!isnan(t) && (t < -50.0f || t > 125.0f)) { log_w("external temperature %.1f C ignored (outside -50..125)", t); return false; }
+  if (!isnan(h)) h = constrain(h, 0.0f, 100.0f);
+  portENTER_CRITICAL(&s_extMux);
+  s_extT = t; s_extH = h; s_extAt = millis();
+  portEXIT_CRITICAL(&s_extMux);
+  return true;
+}

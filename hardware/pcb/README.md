@@ -17,7 +17,7 @@ parts are through-hole, for hand-soldering.
 | `meanwell_led_controller.kicad_pro` | the project: open it in KiCad 10 |
 | `meanwell_led_controller.kicad_sch` | schematic ([PDF](meanwell_led_controller_schematic.pdf)) |
 | `meanwell_led_controller.kicad_pcb` | board: 60 × 40 mm, 2 layers, ground pour on both sides |
-| `meanwell_led_controller.kicad_sym`, `.pretty/` | project library: the XIAO symbol and its socketed footprint |
+| `meanwell_led_controller.kicad_sym`, `.pretty/` | project library: the XIAO symbol and its socketed footprint, and two modified KiCad resistor footprints (horizontal and standing) |
 | `fab/meanwell_led_controller_gerbers.zip` | Gerbers and drill files, ready to upload to a board maker |
 | `meanwell_led_controller.step` | 3D model of the assembled board, for Fusion 360 or any CAD program (the XIAO itself has no model) |
 | `render_top.png`, `render_bottom.png`, `render_3d.png` | renders |
@@ -46,7 +46,7 @@ except that the PCB replaces the perfboard and the insulated wire W1 is no longe
 | U1 | XIAO ESP32-C3, on two 1 × 7 female headers (2.54 mm, 8.5 mm tall) |
 | Q1 | BC547B, TO-92 |
 | R1, R2 | 1 kΩ, 10 kΩ, ¼ W, lying flat |
-| R3, R4, R5 | 4.7 kΩ, 4.7 kΩ, 47 Ω, ¼ W, standing on end: SDA and SCL pull-ups, and the sensor's 3.3 V feed |
+| R3, R4, R5 | 4.7 kΩ ¼ W, 4.7 kΩ ¼ W, 47 Ω ½ W (a mini ½ W part, ¼ W size), standing on end: SDA and SCL pull-ups, and the sensor's 3.3 V feed |
 | J2 | screw terminal, 2 positions, 5.08 mm (Phoenix 1729128, an MKDSN 1,5; the footprint's outline is the slightly deeper MKDS 1,5, with the same pins) |
 | J3 | straight male header, 4 pins |
 | J4 | straight male header, 5 pins |
@@ -93,8 +93,12 @@ Differences from the perfboard:
   on the saved board, with the ground pour exactly as it goes into the Gerbers. The board also
   has no-parts zones where the RJ12 keystone and the probe's TRRS jack reach over it.
 
-If ERC or DRC finds anything, the script stops before the exports, so `fab/`, the STEP model
-and the renders keep their last good version, and it exits with an error.
+The exports go to `build/export/` first and are moved into place only when all of them
+succeeded. If a check fails (ERC, DRC, the netlist or the hole check), an export fails or the
+run is interrupted, the script exits with an error. `fab/`, the STEP model, the schematic PDF,
+the renders and the KiCad project files all keep their last good version, so they still match
+each other; the failing project is left in `build/failed/` to open in KiCad. The next
+successful run removes it.
 
 The enclosure's generator, [gen_enclosure.py](../enclosure/gen_enclosure.py), places this
 board's STEP model on the base's bosses and checks it against the enclosure and stand-ins for

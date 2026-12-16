@@ -32,7 +32,7 @@ The base pull-up matters: a floating GPIO at boot would otherwise leave the tran
 off and the driver at 100 %. XLG "AB" and HLG "C" B-types dim to off (minimum 8 % / 6 %);
 the older HLG-xxxH-B units stop at ~10 %, which is what the optional relay is for. See
 [docs/HARDWARE.md](docs/HARDWARE.md)
-for the datasheet figures, alternative level-shifting stages (12 V pull-up,
+for the datasheet figures, alternative level-shifting stages (10 V pull-up,
 optocoupler), pin maps per board and the sensor and relay hookups.
 
 ### Web UI

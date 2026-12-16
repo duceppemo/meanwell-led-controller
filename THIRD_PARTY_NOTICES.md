@@ -28,8 +28,11 @@ The KiCad project in `hardware/pcb/` uses symbols, footprints and 3D models from
 exception that leaves designs made with them under their own licence.
 `hardware/pcb/meanwell_led_controller.pretty/R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_PadCourtyard.kicad_mod`
 is a modified copy of the KiCad footprint of the same name without `_PadCourtyard`, from
-`Resistor_THT.pretty` (narrower courtyard at the lead ends), and stays under CC-BY-SA 4.0
-with that exception.
+`Resistor_THT.pretty` (narrower courtyard at the lead ends).
+`hardware/pcb/meanwell_led_controller.pretty/R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical_TightCourtyard.kicad_mod`
+is a modified copy of `R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical` from the same library
+(courtyard drawn tight round the body and the second pad, so standing resistors can sit
+side by side). Both stay under CC-BY-SA 4.0 with that exception.
 
 ## 3D models
 

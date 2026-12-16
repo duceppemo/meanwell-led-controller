@@ -13,4 +13,5 @@ float sensorHumidity();      // NAN when unavailable: SHT31-D, then external if 
 float sensorProtectionTemperature();
 bool  sensorLocalPresent();
 const char* sensorSource();  // "sht31" | "ds18b20" | "external" | nullptr: where the temperature comes from
-void  sensorsSetExternal(float tempC, float humidity);
+// false (and nothing stored) when tempC is outside -50..125 °C
+bool  sensorsSetExternal(float tempC, float humidity);

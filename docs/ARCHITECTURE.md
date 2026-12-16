@@ -12,9 +12,16 @@
   reboot). BLE provisioning queues its Wi-Fi request the same way. The exceptions are the
   OTA upload, which writes flash from the web task as the data arrives, and
   `/api/time`, which stores the epoch in NVS directly.
-- **A bad update rolls back.** A newly flashed firmware image is only marked valid after it
-  has run for about 60 s with the station connected or the setup AP up. If it crashes or
-  reboots before that, the bootloader goes back to the previous image.
+- **A bad update rolls back.** A newly flashed firmware image is only marked valid once it
+  has run for more than 60 s and a network (station connected or setup AP up) has stayed up
+  for 15 s in a row. A crash or power cut before that makes the bootloader go back to the
+  previous image at the next start. From 3 minutes on, the firmware rolls back and restarts
+  by itself at the first moment no network is up, if none has yet stayed up for 15 s: a
+  network that comes up just before 3 minutes, or a flapping link that is up at that
+  moment, gets its chance first. A reboot or factory reset requested from the web UI or the
+  button, and the start of a new web upload, mark the running image valid first. The web
+  upload's `Update` calls and the loop's cleanup of an abandoned upload (no chunk for 30 s)
+  share a mutex of their own, separate from the state lock.
 - **One lock for shared state.** A recursive mutex (`stateLock()` / `StateGuard`) is held
   by the web middleware around every request, by `engineLoop()`, by `webLoop()` and by the
   knob's calls into the engine, so a handler never changes `cfg` or `profiles` while the
@@ -43,6 +50,8 @@
 `setup()` in [src/main.cpp](../src/main.cpp):
 
 1. Mount LittleFS, load config and profiles from NVS (defaults if missing or corrupt).
+   Saved pins that clash are settled by priority: knob, then sensors, then relay, then
+   channels; a channel that loses its pin is disabled.
 2. `channelsBegin()` attaches PWM at 0 %, `engineBegin()` resets state, `knobBegin()`
    starts the encoder sampler if knob pins are set.
 3. `timeBegin()` restores the last persisted epoch from NVS (flagged approximate) and
@@ -79,7 +88,7 @@ relay = any output > 0 (off after delay)
 | Engine | `src/Engine.*` | Mode state machine (auto, manual, off, preview, timed return to auto), combines all inputs, slew limiter, thermal latch, relay, status JSON. |
 | Channels | `src/Channels.*` | LEDC attach/detach, logical % → driver % mapping, inversion, parking of unused pins. |
 | TimeKeeper | `src/TimeKeeper.*` | SNTP with TZ, epoch persisted to NVS every 5 min, manual set from browser, synced / approximate / unknown flags. |
-| Sensors | `src/Sensors.*` | SHT31-D on I2C (0x44 or 0x45, read every 10 s), non-blocking DS18B20 polling, and externally posted temperature and humidity with a 10 min staleness window. The reported temperature is the SHT31-D's, else the DS18B20's, else the posted one; thermal protection uses the hottest valid, fresh reading of the three. A DS18B20 reading of exactly 85 °C (its power-on value) is discarded. |
+| Sensors | `src/Sensors.*` | SHT31-D on I2C (0x44 or 0x45, read every 10 s), non-blocking DS18B20 polling, and externally posted temperature and humidity with a 10 min staleness window. The reported temperature is the SHT31-D's, else the DS18B20's, else the posted one; thermal protection uses the hottest valid, fresh reading of the three. A posted temperature outside −50…125 °C is refused (`/api/sensors` answers 400). A lone DS18B20 reading of exactly 85 °C (its power-on value) is ignored until the next reading confirms it, unless the previous reading was already 80 °C or more: a real climb through 85 °C is taken at once. |
 | WifiManager | `src/WifiManager.*` | Station with 20 s timeout → AP `LEDctrl-xxxx` (`xxxx` = `deviceId()`) with captive DNS; retries station every 2 min; closes the AP 3 min after it started and at least 30 s after the station connected, or 60 s after connecting when new Wi-Fi details were just saved in the portal (`POST /api/wifi/apclose` closes it at once); mDNS and ArduinoOTA once connected. |
 | WebUi | `src/WebUi.*` | ESPAsyncWebServer: static files from `/www`, JSON API, captive-portal probes, OTA upload, deferred action queue. |
 | Knob | `src/Knob.*` | Optional rotary encoder: sampled every 0.5 ms by an `esp_timer`, debounced, one click counted per rest position reached, direction-aware acceleration, debounced push switch. Knob changes bypass the slew limit. Calls `engineKnobTurn()` / `engineKnobPress()`. |

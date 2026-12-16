@@ -1,6 +1,8 @@
 #include "Config.h"
 #include "Schedule.h"
+#include "TimeKeeper.h"
 #include <LittleFS.h>
+#include <stdarg.h>
 #include <Preferences.h>
 #include <esp_mac.h>
 #include <soc/soc_caps.h>
@@ -20,6 +22,33 @@ const char* deviceId() {
     snprintf(id, sizeof(id), "%02X%02X", mac[4], mac[5]);
   }
   return id;
+}
+
+const char* boardId() {
+#if defined(BOARD_XIAO_C3)
+  return "xiao-c3";
+#elif defined(BOARD_XIAO_S3)
+  return "xiao-s3";
+#elif defined(BOARD_ESP32_C3)
+  return "esp32-c3";
+#elif defined(BOARD_ESP32_S3)
+  return "esp32-s3";
+#else
+  return "esp32dev";
+#endif
+}
+
+static char s_warn[192] = "";
+static char s_bootWarn[192] = "";                         // what configLoad() refused at boot
+const char* configWarnings() { return s_warn; }
+const char* configBootWarnings() { return s_bootWarn; }
+static void warn(const char* fmt, ...) {
+  char msg[96];
+  va_list ap; va_start(ap, fmt); vsnprintf(msg, sizeof(msg), fmt, ap); va_end(ap);
+  log_w("%s", msg);
+  size_t n = strlen(s_warn);
+  if (n + 3 >= sizeof(s_warn)) return;                     // full: keep what is there
+  snprintf(s_warn + n, sizeof(s_warn) - n, "%s%s", n ? "; " : "", msg);
 }
 
 static SemaphoreHandle_t s_lock = nullptr;
@@ -54,7 +83,7 @@ bool pinOk(int pin, bool output) {
 static int8_t pinFrom(JsonVariantConst v, int8_t cur, bool output, const char* what) {
   if (!v.is<int>()) return cur;
   int p = v.as<int>();
-  if (!pinOk(p, output)) { log_w("%s: GPIO %d is not usable on this chip, keeping %d", what, p, cur); return cur; }
+  if (!pinOk(p, output)) { warn("%s: GPIO %d is not usable on this chip, kept %d", what, p, cur); return cur; }
   return (int8_t)p;
 }
 
@@ -104,11 +133,15 @@ static bool hostnameOk(const char* h) {
 
 // One GPIO, one job. The BOOT button pin is never given out: a channel or relay holding it
 // low reads as a held button, which starts the access point after 5 s and factory-resets
-// the board after 15 s. The status LED pin is the board's own LED. A pin that clashes is
-// taken back to its previous value; if that clashes too, the function is switched off
-// (-1). Pins that did not change are placed first, so the change is what gets refused.
+// the board after 15 s. The status LED pin is the board's own LED.
+// Pins that did not change are placed first, in slot order (knob, I2C, 1-Wire, relay, then
+// the enabled channels), so on a save the change is what gets refused: a changed pin goes
+// back to its previous value. A pin that still clashes switches its function off (-1);
+// a channel is switched off instead (disabled, pin kept), so it never drives a pin that
+// another function owns. At load every pin counts as unchanged, so a clash already in the
+// stored settings is settled by that fixed order, not against the compiled defaults.
 // Disabled channels own nothing: their pin is only parked when nothing else uses it.
-struct PinSlot { int8_t* pin; int8_t old; const char* what; };
+struct PinSlot { int8_t* pin; int8_t old; const char* what; bool* enabled; };
 
 static void resolvePinConflicts(PinSlot* s, uint8_t n) {
   int8_t taken[MAX_CHANNELS + 7]; uint8_t nt = 0;
@@ -124,13 +157,24 @@ static void resolvePinConflicts(PinSlot* s, uint8_t n) {
       if ((pass == 1) != changed) continue;
       if (clash(*s[i].pin)) {
         int8_t bad = *s[i].pin;
-        *s[i].pin = (changed && !clash(s[i].old)) ? s[i].old : -1;
-        log_w("%s: GPIO %d is the BOOT button, the status LED or already in use, set to %d", s[i].what, bad, *s[i].pin);
+        if (changed && !clash(s[i].old)) {
+          *s[i].pin = s[i].old;
+          warn("%s: GPIO %d is in use, kept GPIO %d", s[i].what, bad, *s[i].pin);
+        } else if (s[i].enabled) {
+          *s[i].enabled = false;
+          warn("%s: GPIO %d is in use, channel switched off", s[i].what, bad);
+          continue;                       // a disabled channel owns no pin
+        } else {
+          *s[i].pin = -1;
+          warn("%s: GPIO %d is in use, switched off", s[i].what, bad);
+        }
       }
       if (*s[i].pin >= 0 && nt < sizeof(taken)) taken[nt++] = *s[i].pin;
     }
   }
 }
+
+static bool s_loading = false;   // configFromJson() is reading the stored settings
 
 void configDefaults() {
   memset(&cfg, 0, sizeof(cfg));
@@ -216,17 +260,19 @@ void configToJson(JsonObject o, bool includeSecrets) {
 }
 
 void configFromJson(JsonObjectConst o) {
+  s_warn[0] = 0;
   // pins as they were, so a clashing change can be taken back (resolvePinConflicts)
   int8_t oldCh[MAX_CHANNELS];
   for (uint8_t i = 0; i < MAX_CHANNELS; i++) oldCh[i] = cfg.ch[i].pin;
   const int8_t oldKnobA = cfg.knobA, oldKnobB = cfg.knobB, oldKnobBtn = cfg.knobBtn;
   const int8_t oldSda = cfg.i2cSda, oldScl = cfg.i2cScl, oldOw = cfg.oneWirePin, oldRelay = cfg.relayPin;
+  const bool wasAccl = cfg.acclEnabled;
 
   JsonObjectConst d = o["device"];
   setStr(cfg.devName, sizeof(cfg.devName), d["name"]);
   if (d["hostname"].is<const char*>()) {
     if (hostnameOk(d["hostname"].as<const char*>())) setStr(cfg.hostname, sizeof(cfg.hostname), d["hostname"]);
-    else log_w("host name must be 1-31 letters, digits or hyphens, kept %s", cfg.hostname);
+    else warn("host name must be 1-31 letters, digits or hyphens, kept %s", cfg.hostname);
   }
   JsonObjectConst w = o["wifi"];
   setStr(cfg.ssid, sizeof(cfg.ssid), w["ssid"]);
@@ -235,7 +281,7 @@ void configFromJson(JsonObjectConst o) {
     size_t n = strlen(w["apPass"].as<const char*>());
     // WPA2 needs 8-63 characters; a shorter one would stop the access point from starting
     if (n == 0 || (n >= 8 && n <= 63)) setStr(cfg.apPass, sizeof(cfg.apPass), w["apPass"]);
-    else log_w("AP password must be empty or 8-63 characters, kept the old one");
+    else warn("AP password must be empty or 8-63 characters, kept the old one");
   }
   JsonObjectConst t = o["time"];
   setStr(cfg.tz, sizeof(cfg.tz), t["tz"]);
@@ -277,6 +323,10 @@ void configFromJson(JsonObjectConst o) {
   cfg.acclStart = constrain((float)(a["start"] | cfg.acclStart), 0.0f, 100.0f);
   cfg.acclDays = constrain((int)(a["days"] | (int)cfg.acclDays), 1, 365);
   cfg.acclStartEpoch = a["startEpoch"] | cfg.acclStartEpoch;
+  // ticking Enabled starts acclimation now; 1 = start once the clock is known (acclFactor).
+  // Never 0 (= never started) and never an uptime-based time near 1970.
+  if (!s_loading && !wasAccl && cfg.acclEnabled && !a["startEpoch"].is<uint32_t>())
+    cfg.acclStartEpoch = timeSynced() ? (uint32_t)timeNow() : 1;
   JsonObjectConst pr = o["protection"];
   cfg.tempDimStart = constrain((float)(pr["dimStart"] | cfg.tempDimStart), 0.0f, 150.0f);
   cfg.tempDimFull = constrain((float)(pr["dimFull"] | cfg.tempDimFull), 0.0f, 150.0f);
@@ -305,15 +355,22 @@ void configFromJson(JsonObjectConst o) {
   if (u["clock"].is<const char*>()) cfg.clock12 = !strcmp(u["clock"], "12h");
   if (u["temp"].is<const char*>()) cfg.tempF = !strcmp(u["temp"], "F");
 
+  // at load nothing "changed": stored clashes are settled by the slots' order
+  auto old = [](int8_t was, int8_t now) { return s_loading ? now : was; };
   PinSlot slots[MAX_CHANNELS + 7] = {
-    { &cfg.knobA, oldKnobA, "knob A" }, { &cfg.knobB, oldKnobB, "knob B" },
-    { &cfg.knobBtn, oldKnobBtn, "knob button" },
-    { &cfg.i2cSda, oldSda, "I2C SDA" }, { &cfg.i2cScl, oldScl, "I2C SCL" },
-    { &cfg.oneWirePin, oldOw, "1-Wire pin" }, { &cfg.relayPin, oldRelay, "relay pin" },
+    { &cfg.knobA, old(oldKnobA, cfg.knobA), "knob A", nullptr },
+    { &cfg.knobB, old(oldKnobB, cfg.knobB), "knob B", nullptr },
+    { &cfg.knobBtn, old(oldKnobBtn, cfg.knobBtn), "knob button", nullptr },
+    { &cfg.i2cSda, old(oldSda, cfg.i2cSda), "I2C SDA", nullptr },
+    { &cfg.i2cScl, old(oldScl, cfg.i2cScl), "I2C SCL", nullptr },
+    { &cfg.oneWirePin, old(oldOw, cfg.oneWirePin), "1-Wire pin", nullptr },
+    { &cfg.relayPin, old(oldRelay, cfg.relayPin), "relay pin", nullptr },
   };
+  static const char* chName[] = { "channel 1 pin", "channel 2 pin", "channel 3 pin", "channel 4 pin",
+                                  "channel 5 pin", "channel 6 pin", "channel 7 pin", "channel 8 pin" };
   uint8_t n = 7;
-  for (uint8_t i = 0; i < cfg.numChannels; i++)
-    if (cfg.ch[i].enabled) slots[n++] = { &cfg.ch[i].pin, oldCh[i], "channel pin" };
+  for (uint8_t i = 0; i < cfg.numChannels && i < 8; i++)
+    if (cfg.ch[i].enabled) slots[n++] = { &cfg.ch[i].pin, old(oldCh[i], cfg.ch[i].pin), chName[i], &cfg.ch[i].enabled };
   resolvePinConflicts(slots, n);
 }
 
@@ -321,7 +378,10 @@ bool configLoad() {
   configDefaults();
   JsonDocument doc;
   if (nvsGetJson(NVS_NS, "json", doc)) {
+    s_loading = true;
     configFromJson(doc.as<JsonObjectConst>());
+    s_loading = false;
+    strlcpy(s_bootWarn, s_warn, sizeof(s_bootWarn));
     return true;
   }
   // one-time migration from older firmware, which kept the settings on LittleFS
@@ -330,7 +390,10 @@ bool configLoad() {
   DeserializationError err = deserializeJson(doc, f);
   f.close();
   if (err) { log_e("config parse error: %s", err.c_str()); return false; }
+  s_loading = true;
   configFromJson(doc.as<JsonObjectConst>());
+  s_loading = false;
+  strlcpy(s_bootWarn, s_warn, sizeof(s_bootWarn));
   if (configSave()) { LittleFS.remove(LEGACY_PATH); log_w("config moved from LittleFS to NVS"); }
   return true;
 }

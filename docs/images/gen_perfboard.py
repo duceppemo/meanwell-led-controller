@@ -233,8 +233,9 @@ def resistor(part, value, label_below=False):
     w(f'<text class="lbl" x="{(x1 + x2) / 2}" y="{ly}" text-anchor="middle">{part} {escape(value)}</text>')
 
 
-def standing(part, value, label_at, anchor='middle'):
-    """Resistor on end: body (circle) over its first hole, the other lead bent over the top."""
+def standing(part, value, label_at, anchor='middle', value_below=True):
+    """Resistor on end: body (circle) over its first hole, the other lead bent over the top.
+    value_below=False leaves the value out, for a label the caller places itself."""
     (a, _, _), (b, _, _) = PARTS[part]
     xa, ya = xy('top', *a)
     xb, yb = xy('top', *b)
@@ -246,7 +247,7 @@ def standing(part, value, label_at, anchor='middle'):
         w(f'<circle cx="{xa}" cy="{ya}" r="{r - 2.2 - 2.4 * i:.1f}" fill="none" stroke="{colour}" stroke-width="1.8"/>')
     x, y = xy('top', *label_at)
     w(f'<text class="lbl" x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}">{part}</text>')
-    if value:
+    if value_below:
         w(f'<text class="tiny halo" x="{x:.1f}" y="{y + 9:.1f}" text-anchor="{anchor}">{escape(value)}</text>')
 
 
@@ -361,7 +362,11 @@ def component_side():
     resistor('R1', '1 kΩ')
     resistor('R2', '10 kΩ')
     standing('R3', '4.7 kΩ', (4.45, 9.95), 'end')
-    standing('R5', '47 Ω', (6.0, 10.72))
+    # R5's label goes on one line just above its body, under the XIAO: below it, between R3 and
+    # R4, it would sit by R5's lead hole and read as the part in that hole
+    standing('R5', '47 Ω', (5.75, 8.56), value_below=False)
+    x, y = xy('top', 5.75, 8.56)
+    w(f'<text class="tiny halo" x="{x + 8:.1f}" y="{y:.1f}">47 Ω</text>')
     standing('R4', '4.7 kΩ', (8.55, 10.95), 'start')
     # Q1 TO-92, flat face toward the top edge: E B C left to right (BC547)
     xe, y = xy('top', 15, 6)
@@ -406,6 +411,12 @@ def solder_side():
     for name, (c, r) in (('J4', (0, 2)), ('J3', (6.5, 13.65)), ('J2', (16, 3.3))):
         x, y = xy('bot', c, r)
         w(f'<text class="lbl" x="{x}" y="{y + 4}" text-anchor="middle">{name}</text>')
+    # 3.3 V (to M10) and the sensor's 3.3 V (from M11) must stay apart: a joint here bypasses R5
+    x0, y0 = xy('bot', 7, 9)
+    _, y1 = xy('bot', 7, 10)
+    ym = (y0 + y1) / 2
+    w(f'<path d="M{x0 - 4},{ym - 4} L{x0 + 4},{ym + 4} M{x0 - 4},{ym + 4} L{x0 + 4},{ym - 4}" '
+      f'stroke="#cf222e" stroke-width="2.2" stroke-linecap="round"/>')
     for name, (c, r) in (('R1', (13, 3.55)), ('R2', (9, 8.55)), ('R3', (4.45, 10.0)), ('R4', (8.5, 10.55)),
                          ('R5', (6.0, 8.5)), ('Q1', (16, 7.55)), ('W1', (2.8, 9.55))):
         x, y = xy('bot', c, r)
@@ -456,6 +467,10 @@ for net, name in NET_NAME:
     x += 24 + 7 * len(name) + 18
 w(f'<text class="s" x="{lx}" y="{ly + 18}">Grey joints on the XIAO are unused pins: solder the header pin but run no wire to it. '
   'Resistor bodies, W1 and the XIAO bridge over the wires below them.</text>')
+w(f'<path d="M{lx + 1},{ly + 27} L{lx + 9},{ly + 35} M{lx + 1},{ly + 35} L{lx + 9},{ly + 27}" stroke="#cf222e" '
+  'stroke-width="2.2" stroke-linecap="round"/>')
+w(f'<text class="s" x="{lx + 16}" y="{ly + 35}">No joint between M10 and M11: 3.3 V stops at M10 and the sensor\'s 3.3 V '
+  'starts at M11, behind R5. A bridge there bypasses R5.</text>')
 
 # parts card
 cy = CARD_Y
@@ -470,7 +485,7 @@ rows = [
     ('R2', '10 kΩ ¼ W, base to 3.3 V (light off at boot)'),
     ('R3', '4.7 kΩ ¼ W, standing: SDA pull-up (1-Wire: DS18B20)'),
     ('R4', '4.7 kΩ ¼ W, standing: SCL pull-up'),
-    ('R5', '47 Ω ¼ W, standing: sensor 3.3 V feed (J3 VIN)'),
+    ('R5', '47 Ω ½ W, standing: sensor 3.3 V feed (J3 VIN)'),
     ('J2', '2-way screw terminal 5.08 mm, entries to the right:'),
     ('', 'RJ12 pin 5 DIM− (top), pin 2 DIM+; its pins may need'),
     ('', 'the two holes drilled out to 1.3 mm'),
