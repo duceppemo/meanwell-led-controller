@@ -394,6 +394,7 @@ void drawFull() {
   }
 #ifdef PANEL_SCREENSHOT
   // a small red corner on every screen: this build runs an open screenshot server on :8080
+  // (Shot.cpp leaves it out of /screen.bmp)
   gfx->fillTriangle(312, 0, 319, 0, 319, 7, DANGER);
 #endif
 }

@@ -1,6 +1,7 @@
 """Hanging housing for the Adafruit 2857 SHT31-D breakout (STEMMA QT revision, 25.4 x 17.78 mm).
 
-Generates STEP (for Fusion 360 or any CAD program) and STL files next to this script.
+Generates STEP (for Fusion 360 or any CAD program) and STL files next to this script, and
+render_exploded.png if OpenSCAD is installed.
 Needs build123d (made with 0.14):  python -m pip install build123d   then   python gen_housing.py
 Reads adafruit_2857_sht31d.step (Adafruit's board model) from this folder for the assembly.
 
@@ -14,6 +15,9 @@ Heights are multiples of 0.2 mm so they land on whole layers.
 """
 import copy
 import math
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from build123d import (Align, Axis, Box, Circle, Color, Compound, Cylinder, Plane, Pos, Rectangle, Rot,
                        SlotOverall, chamfer, export_step, export_stl, extrude, fillet, import_step)
@@ -192,9 +196,10 @@ cover.color = Color(0.7, 0.78, 0.88)
 # --- reference parts for the assembly (not for printing) ------------------------------------
 # Adafruit's own model (Adafruit_CAD_Parts, MIT): origin at the board corner, PCB bottom at z = 0,
 # header along the edge at y = 2.54. Kept as Adafruit's named tree; only placed and the PCB recoloured.
+BOARD_LOC = Pos(BOARD_W / 2, BOARD_Y1, board_z) * Rot(0, 0, 180)   # header toward the cable
 board = import_step(OUT / "adafruit_2857_sht31d.step")
 board.label = "SHT31-D board (Adafruit 2857)"
-board.location = Pos(BOARD_W / 2, BOARD_Y1, board_z) * Rot(0, 0, 180)   # header toward the cable
+board.location = BOARD_LOC
 for part in board.children:
     if part.label == "Board":
         part.color = Color(0.05, 0.2, 0.45)
@@ -252,3 +257,42 @@ export_step(cover, OUT / "sht31_housing_cover.step", timestamp=STAMP)
 export_stl(base, OUT / "sht31_housing_base.stl")
 export_stl(Pos(0, 0, Z_TOP) * Rot(180, 0, 0) * cover, OUT / "sht31_housing_cover.stl")
 print("written to", OUT)
+
+
+# --- render ---------------------------------------------------------------------------------
+# Exploded assembly through OpenSCAD, if it is installed: base, board, cover and screws pulled
+# apart along the screws' axis, in the order they go together.
+OPENSCAD = shutil.which("openscad") or next((p for p in (r"C:/Program Files/OpenSCAD/openscad.exe",
+                                                          "/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD")
+                                             if Path(p).exists()), None)
+EXPLODE = {"board": 14.0, "cover": 32.0, "screws": 50.0}    # lift of each part above its place
+BOARD_COLOURS = [("Board", "#1d4f91"), ("JST", "#ece6d6"), ("SHT3X", "#c0c4c8"), ("LED", "#f4f4f4")]
+
+
+def render():
+    if not OPENSCAD:
+        print("render skipped: OpenSCAD not found")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        scad = []
+
+        def add(shape, name, colour):
+            export_stl(shape, t / f"{name}.stl")
+            scad.append(f'color("{colour}") import("{name}.stl");')
+
+        add(base, "base", "#8c959f")
+        add(Pos(0, 0, EXPLODE["cover"]) * cover, "cover", "#d0d7de")
+        for i, c in enumerate(import_step(OUT / "adafruit_2857_sht31d.step").children):
+            colour = next((col for key, col in BOARD_COLOURS if key in (c.label or "")), "#3a3f45")
+            add(Pos(0, 0, EXPLODE["board"]) * BOARD_LOC * c, f"board{i}", colour)
+        for i, s in enumerate(screws):
+            add(Pos(0, 0, EXPLODE["screws"]) * s, f"screw{i}", "#b8bcc2")
+        (t / "v.scad").write_text("\n".join(scad), encoding="utf-8")
+        subprocess.run([OPENSCAD, "-o", str(OUT / "render_exploded.png"), "--imgsize=1200,1600",
+                        "--camera=0,13,30,62,0,32,190", "--projection=perspective",
+                        "--colorscheme=Tomorrow", str(t / "v.scad")], check=True, capture_output=True)
+    print("rendered render_exploded.png")
+
+
+render()

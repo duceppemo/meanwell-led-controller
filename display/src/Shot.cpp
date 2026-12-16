@@ -25,6 +25,9 @@ static void handleScreen() {
   static uint8_t line[320 * 3];
   for (int y = H - 1; y >= 0; y--) {                 // BMP rows go bottom-up, pixels as B, G, R
     gfx->readRectRGB(0, y, W, 1, line);
+    // leave the build's red corner marker (Ui.cpp, top right 8 x 8) out of the picture:
+    // fill that corner with the pixel to its left, which is plain background on every screen
+    if (y < 8) for (int x = W - 8; x < W; x++) memcpy(line + 3 * x, line + 3 * (W - 9), 3);
     for (int x = 0; x < W; x++) { uint8_t t = line[3 * x]; line[3 * x] = line[3 * x + 2]; line[3 * x + 2] = t; }
     s_srv->sendContent((const char*)line, row);
   }

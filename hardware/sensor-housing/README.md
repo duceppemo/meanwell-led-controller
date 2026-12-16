@@ -6,12 +6,15 @@ SHT31-D breakout. It hangs at canopy height on the 4-wire TRRS cable (see
 current STEMMA QT revision of the board (25.4 × 17.78 mm, four holes 2.54 mm in from the
 corners). The pre-2021 board (17.78 × 12.7 mm) does not fit.
 
+<img src="render_exploded.png" width="480" alt="Exploded view of the sensor housing: from bottom to top, the grey base with its four standoffs and locating lip, the blue Adafruit SHT31-D board with its two STEMMA QT sockets, the light grey cover with vent slots in the front and sides, and the four M2 screws that go through the cover and the board into the base">
+
 | File | |
 |---|---|
 | `sht31_housing.step` | base and cover as two components (open in Fusion 360) |
 | `sht31_housing_assembly.step` | assembly: base, cover, the SHT31-D board and the four M2 screws |
 | `sht31_housing_base.step`, `sht31_housing_cover.step` | each part on its own |
 | `sht31_housing_base.stl`, `sht31_housing_cover.stl` | ready to slice, already in print orientation |
+| `render_exploded.png` | exploded view of the assembly (made by `gen_housing.py` when OpenSCAD is installed) |
 | `gen_housing.py` | the parametric source (build123d): change a parameter and run it again |
 | `adafruit_2857_sht31d.step` | Adafruit's 3D model of the board, from [Adafruit_CAD_Parts](https://github.com/adafruit/Adafruit_CAD_Parts), used in the assembly; MIT licence in `LICENSE-Adafruit_CAD_Parts.txt` |
 

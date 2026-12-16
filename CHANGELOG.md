@@ -3,6 +3,13 @@
 The controller firmware and the touch panel firmware have their own version numbers.
 Releases on GitHub carry both.
 
+## Unreleased
+
+- Panel screenshots in docs/DISPLAY.md retaken with panel 0.3.8; board IDs are masked.
+  The screenshot build leaves its red corner marker out of the pictures.
+- Sensor housing: an exploded render of the assembly (`render_exploded.png`), made by
+  `gen_housing.py`.
+
 ## Controller 0.3.5 · panel 0.3.8 (2026-12-16)
 
 Fixes from a review of the whole project.
