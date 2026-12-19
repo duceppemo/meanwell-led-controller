@@ -29,7 +29,9 @@ panel can drive every controller on the network.
     left) and the controller's clock and temperature;
   - one bar per enabled channel (output, with the target marker), up to three, in the
     web UI's channel colours; in Manual, drag a bar's white knob to set that channel (a
-    press elsewhere on the bar does nothing);
+    press elsewhere on the bar does not change the level);
+  - with several enabled channels (controller 0.3.7 or later), a tap on a channel's row opens its
+    own screen: switch it on or off, sync it, sync or unsync all;
   - master slider, sent when you let go (the controller saves master to flash);
   - **Auto**, **Manual** (starts from the current level, like the web UI, and returns to
     Auto after the controller's knob *Back to Auto after* time, like the knob), **Off** and

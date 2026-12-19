@@ -61,6 +61,8 @@ the same REST API as the web UI, so the controllers need no change. See
   60 s whole-day preview on the real fixture
 - Modes Auto / Manual / Off plus timed pause (feeding, maintenance, spraying) that
   returns to Auto by itself
+- Several drivers on one controller, each on its own channel: switch one off without touching the
+  others, or sync any of them to share one schedule and one slider
 - Optional rotary-encoder knob at the fixture: turn to dim, press to return to Auto
 - Optional touch panel on the network that controls every controller (separate firmware
   in `display/`)
@@ -79,7 +81,8 @@ the same REST API as the web UI, so the controllers need no change. See
   OTA for firmware and UI, ArduinoOTA, one-file backup and restore
 - Builds for the Seeed XIAO ESP32-C3 (one board per driver), the XIAO ESP32-S3 as a
   drop-in replacement ([flashing it](docs/BUILD.md#flashing-a-xiao-esp32-s3)), classic
-  ESP32, ESP32-C3 DevKit and ESP32-S3 DevKit; Node unit tests for the UI's curve math
+  ESP32, ESP32-C3 DevKit and ESP32-S3 DevKit; Node unit tests for the UI's curve math and a
+  PC test of the engine's channel sync and off switches
 
 See [docs/FEATURES.md](docs/FEATURES.md) for the market survey behind these choices and
 the ideas not implemented yet.
@@ -87,7 +90,8 @@ the ideas not implemented yet.
 **Tested on hardware so far:** XIAO ESP32-C3 controllers driving Mean Well XLG and HLG
 drivers through the open-collector stage (option A, with a 2N7000 or a 2N3904), the KY-040
 knob, and both touch panel versions. **Not tested yet:** DS18B20 thermal protection, the
-relay output, a real SHT31-D, the PCB (not fabricated yet) and the new XIAO ESP32-S3 build.
+relay output, a real SHT31-D, the PCBs (not fabricated yet), the three-driver enclosure, channel sync
+and off switches on real drivers, and the new XIAO ESP32-S3 build.
 
 ## Documentation
 
@@ -103,6 +107,9 @@ relay output, a real SHT31-D, the PCB (not fabricated yet) and the new XIAO ESP3
   (STEP, STL) for the SHT31-D sensor
 - [hardware/pcb](hardware/pcb/) — KiCad project and Gerbers for a printed circuit board that
   replaces the perfboard in the same enclosure
+- [hardware/pcb-3ch](hardware/pcb-3ch/) and [hardware/enclosure-3ch](hardware/enclosure-3ch/) —
+  a separate board and enclosure for three drivers on one controller, each with its own channel
+  and RJ12 jack
 - [docs/BOM.md](docs/BOM.md) — bill of materials with Digi-Key part numbers: controller
   on perfboard, knob, SHT31-D sensor, relay, optocoupler stage, touch panel
 - [docs/DISPLAY.md](docs/DISPLAY.md) — the optional touch panel: install, Wi-Fi setup,

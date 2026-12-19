@@ -197,6 +197,8 @@ void configDefaults() {
     c.gamma = 1.0f;
     c.moon = false;
     c.effects = true;
+    c.sync = false;
+    c.off = false;
   }
   cfg.master = 100;
   cfg.slewPctPerSec = 5;
@@ -233,6 +235,7 @@ void configToJson(JsonObject o, bool includeSecrets) {
     j["name"] = c.name; j["pin"] = c.pin; j["enabled"] = c.enabled; j["invert"] = c.invert;
     j["min"] = c.minPct; j["max"] = c.maxPct; j["gamma"] = c.gamma;
     j["moon"] = c.moon; j["effects"] = c.effects;
+    j["sync"] = c.sync; j["off"] = c.off;
   }
   o["master"] = cfg.master;
   o["slew"] = cfg.slewPctPerSec;
@@ -305,6 +308,8 @@ void configFromJson(JsonObjectConst o) {
     c.gamma = constrain((float)(j["gamma"] | c.gamma), 0.2f, 4.0f);
     c.moon = j["moon"] | c.moon;
     c.effects = j["effects"] | c.effects;
+    c.sync = j["sync"] | c.sync;
+    c.off = j["off"] | c.off;
     i++;
   }
   cfg.master = constrain((float)(o["master"] | cfg.master), 0.0f, 100.0f);

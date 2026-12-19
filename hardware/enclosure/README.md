@@ -3,7 +3,8 @@
 A 3D-printable two-part enclosure for one controller on the 60 × 40 mm board: the
 [controller PCB](../pcb/) or the
 [perfboard](../../docs/HARDWARE.md#perfboard-prototype-xiao-one-driver). Both put every part in
-the same place, so both fit.
+the same place, so both fit. For three drivers on one controller, there is a separate, larger
+[three-driver enclosure](../enclosure-3ch/).
 
 `gen_enclosure.py` generates version 10 from parameters at the top of the script. It is a
 rebuild of the Fusion 360 design `led_controller_enclosure_v9.step`, which stays here for
@@ -108,7 +109,8 @@ python gen_enclosure.py
 It prints the fit check, then rewrites the STEP and STL files. It needs the PCB's STEP model
 (run `../pcb/gen_pcb.py` first): without it, it writes nothing, unless you pass `--no-board`. If OpenSCAD is installed, it
 also redraws the three renders. If anything collides, it writes nothing and exits with an
-error. An unchanged script gives identical files, except that the assembly's colour records
+error. With `--three-channels` it makes the [three-driver enclosure](../enclosure-3ch/) in its own folder
+instead, and leaves these files alone. An unchanged script gives identical files, except that the assembly's colour records
 can come out in a different order, so git may show that file as changed after a run.
 
 Coordinates are those of v9: origin at the centre of the board, x toward the RJ12 wall, y

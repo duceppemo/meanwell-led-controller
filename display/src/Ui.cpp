@@ -20,11 +20,12 @@ const lgfx::IFont* F_SMALL = &lgfx::fonts::Font2;   // 16 px, ASCII only
 const lgfx::IFont* F_BIG = &lgfx::fonts::Font4;     // 26 px, ASCII only
 using Datum = lgfx::textdatum_t;
 
-enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS };
+enum Screen { S_NONE, S_SETUP, S_CONNECTING, S_SEARCH, S_DASH, S_SETTINGS, S_CHANNEL };
 enum : uint8_t { B_PREV = 1, B_NEXT, B_SETTINGS, B_AUTO, B_MANUAL, B_OFF, B_PAUSE, B_BACK, B_RESCAN, B_CAL,
-                 B_WIFI, B_FORGET, B_CANCEL, B_PRESSURE, SL_MASTER = 40, SL_CH = 50 };
+                 B_WIFI, B_FORGET, B_CANCEL, B_PRESSURE, B_CH_ON, B_CH_SYNC, B_SYNC_ALL, SL_MASTER = 40, SL_CH = 50 };
 
 Screen s_scr = S_NONE;
+int s_chan = -1;                     // channel whose screen is open (index in the controller's list)
 bool s_settings = false, s_full = true, s_changed = true, s_wasValid = false;
 uint32_t s_seenVer = 0;
 Controller s_list[MAX_CTRL];
@@ -49,6 +50,7 @@ struct Hit { int16_t x, y, w, h; uint8_t id; };
 Hit s_hits[24]; int s_nHits = 0;
 bool s_down = false, s_swallow = false;
 uint8_t s_pressId = 0;
+int s_pressX = 0, s_pressY = 0, s_travel = 0;   // where the press began, and how far it went from there
 int s_dragId = 0, s_dragOffset = 0; bool s_dragActive = false;
 float s_dragVal = 0, s_dragSent = -1; uint32_t s_dragSentAt = 0;
 uint32_t s_lastTouch = 0; bool s_dimmed = false;
@@ -162,6 +164,20 @@ int countRows(const Controller& c) {
   return n;
 }
 
+// Tapping a channel's row opens its screen, unless there is nothing to set there: one
+// channel has nothing to sync with, and Off does the same as switching it off.
+bool chanMenu(const Controller* c) {
+  if (!c || !c->st.valid || !c->st.switches) return false;
+  int used = 0; bool off = false;
+  for (int i = 0; i < c->st.nch; i++) if (c->st.ch[i].enabled) { used++; off |= c->st.ch[i].off; }
+  return used > 1 || off;
+}
+bool synced(const Controller& c, int i) { return c.st.ch[i].enabled && c.st.ch[i].sync; }
+bool allSynced(const Controller& c) {
+  for (int i = 0; i < c.st.nch; i++) if (c.st.ch[i].enabled && !c.st.ch[i].sync) return false;
+  return true;
+}
+
 void clearHolds() { for (auto& h : s_holdCh) h.until = 0; s_holdMaster.until = 0; }
 bool held(const Hold& h) { return h.until && (int32_t)(h.until - millis()) > 0; }
 float shown(Hold& h, float reported) {
@@ -171,8 +187,11 @@ float shown(Hold& h, float reported) {
 }
 
 float chanValue(const Controller& c, int r) {     // what row r shows right now
-  if (s_dragId == SL_CH + r && s_dragActive) return s_dragVal;
   int idx = s_rows[r];
+  if (s_dragActive && s_dragId >= SL_CH) {       // a synced slider takes the other synced ones along
+    int moved = s_rows[s_dragId - SL_CH];
+    if (moved == idx || (synced(c, moved) && synced(c, idx))) return s_dragVal;
+  }
   const ChanState& ch = c.st.ch[idx];
   return isManual(&c) ? shown(s_holdCh[idx], ch.manual) : ch.output;
 }
@@ -186,7 +205,9 @@ void registerDashHits() {
   s_nHits = 0;
   addHit(0, 0, 46, 32, B_PREV); addHit(228, 0, 46, 32, B_NEXT); addHit(274, 0, 46, 32, B_SETTINGS);
   // sliders: the band around each bar only, with a gap above the mode buttons
-  for (int r = 0; r < s_nRows; r++) addHit(0, ROW_Y0 + r * ROW_H + 8, 320, 24, SL_CH + r);
+  // the rest of a channel's row, its name and level, also opens the channel's screen
+  bool menu = chanMenu(cur());
+  for (int r = 0; r < s_nRows; r++) addHit(0, ROW_Y0 + r * ROW_H + (menu ? 0 : 8), 320, menu ? 32 : 24, SL_CH + r);
   addHit(0, MASTER_Y + 8, 320, 25, SL_MASTER);
 }
 
@@ -260,23 +281,24 @@ void dashDynamic() {
   else snprintf(info, sizeof(info), "%s", hhmm);
   text(2, 172, 36, 142, 24, info, warn ? DANGER : MUTED, BG, Datum::middle_right);
 
-  bool manual = isManual(c);
+  bool manual = isManual(c), menu = chanMenu(c);
   for (int r = 0; r < s_nRows; r++) {
     int idx = s_rows[r];
     const ChanState& ch = st.ch[idx];
     int y = ROW_Y0 + r * ROW_H;
     float v = chanValue(*c, r);
-    char name[64], nm[24], val[16];
+    char name[80], nm[24], val[16];
     ascii(ch.name, nm, sizeof(nm));
-    if (r == 2 && s_more > 0) snprintf(name, sizeof(name), "%s  (+%d in the web UI)", nm, s_more);
-    else strlcpy(name, nm, sizeof(name));
-    snprintf(val, sizeof(val), "%.0f %%", v);
-    text(4 + r * 3, 8, y, 230, 16, name, c->online ? FG : MUTED, BG);
-    text(5 + r * 3, 238, y, 76, 16, val, FG, BG, Datum::middle_right);
-    snprintf(key, sizeof(key), "%d,%d,%d,%d", idx, (int)v, manual ? -1 : (int)ch.target, (int)manual);
+    if (r == 2 && s_more > 0) snprintf(name, sizeof(name), "%s%s  (+%d in the web UI)", nm, synced(*c, idx) ? " (synced)" : "", s_more);
+    else snprintf(name, sizeof(name), "%s%s", nm, synced(*c, idx) ? "  (synced)" : "");
+    if (ch.off) snprintf(val, sizeof(val), menu ? "off  >" : "off");
+    else snprintf(val, sizeof(val), menu ? "%.0f %%  >" : "%.0f %%", v);
+    text(4 + r * 3, 8, y, 230, 16, name, c->online && !ch.off ? FG : MUTED, BG);
+    text(5 + r * 3, 238, y, 76, 16, val, ch.off ? DANGER : FG, BG, Datum::middle_right);
+    snprintf(key, sizeof(key), "%d,%d,%d,%d,%d", idx, (int)v, manual ? -1 : (int)ch.target, (int)manual, (int)ch.off);
     if (strcmp(s_cache[6 + r * 3], key)) {
       strlcpy(s_cache[6 + r * 3], key, sizeof(s_cache[6 + r * 3]));
-      bar(y + 18, v, manual ? -1 : ch.target, CH_COL[idx % 8], manual);
+      bar(y + 18, v, manual ? -1 : ch.target, ch.off ? MUTED : CH_COL[idx % 8], manual);
     }
   }
 
@@ -291,7 +313,7 @@ void dashDynamic() {
   // to 30 min, a longer one (set from the web UI) lights Off
   bool off = !strcmp(st.mode, "off");
   bool paused = off && st.timeoutS > 0 && st.timeoutS <= 1800;
-  snprintf(key, sizeof(key), "%s%d%d", st.mode, (int)paused, (int)c->online);
+  snprintf(key, sizeof(key), "%s%d%d%d", st.mode, (int)paused, (int)c->online, (int)menu);
   if (strcmp(s_cache[23], key)) {
     strlcpy(s_cache[23], key, sizeof(s_cache[23]));
     registerDashHits();
@@ -312,6 +334,53 @@ void dashFull() {
   s_wasValid = c && c->st.valid;
   registerDashHits();   // also usable before the first status arrives
   dashDynamic();
+}
+
+// ---------------------------------------------------------------- one channel: on / off, sync
+bool chanOpen() {   // still there, and still something to set
+  const Controller* c = cur();
+  return s_chan >= 0 && chanMenu(c) && s_chan < c->st.nch && c->st.ch[s_chan].enabled;
+}
+
+void channelDynamic() {
+  const Controller* c = cur();
+  if (!c || !chanOpen()) return;
+  const ChanState& ch = c->st.ch[s_chan];
+  char nm[24], l[96], key[16];
+  ascii(ch.name, nm, sizeof(nm));
+  text(0, 10, 4, 300, 30, nm, CH_COL[s_chan % 8], BG, Datum::middle_center, F_BIG);
+
+  if (s_netMsg[0]) snprintf(l, sizeof(l), "%s", s_netMsg);
+  else if (!c->online) snprintf(l, sizeof(l), "not answering");
+  else if (ch.off) snprintf(l, sizeof(l), "Switched off");
+  else snprintf(l, sizeof(l), "%.0f %%", ch.output);
+  text(1, 6, 38, 308, 18, l, s_netMsg[0] || !c->online || ch.off ? DANGER : FG, BG, Datum::middle_center);
+
+  // what it is tied to
+  size_t k = 0; l[0] = 0;
+  for (int i = 0; i < c->st.nch; i++) {
+    if (i == s_chan || !synced(*c, i)) continue;
+    char o[24]; ascii(c->st.ch[i].name, o, sizeof(o));
+    k += snprintf(l + k, sizeof(l) - k, "%s%s", k ? ", " : ch.sync ? "Synced with " : "Synced: ", o);
+    if (k >= sizeof(l)) break;
+  }
+  if (!l[0]) strlcpy(l, ch.sync ? "Sync another channel to move them together" : "Moves on its own", sizeof(l));
+  text(2, 6, 58, 308, 18, l, MUTED, BG, Datum::middle_center);
+
+  bool all = allSynced(*c);
+  snprintf(key, sizeof(key), "%d%d%d", (int)ch.off, (int)ch.sync, (int)all);
+  if (!strcmp(s_cache[3], key)) return;
+  strlcpy(s_cache[3], key, sizeof(s_cache[3]));
+  s_nHits = 0;
+  button(8, 86, 149, 44, ch.off ? "Switch on" : "Switch off", B_CH_ON, ch.off, DANGER);
+  button(163, 86, 149, 44, ch.sync ? "Synced" : "Sync", B_CH_SYNC, ch.sync, ACC2);
+  button(8, 138, 304, 40, all ? "Unsync all channels" : "Sync all channels", B_SYNC_ALL);
+  button(8, 190, 304, 42, "Back", B_BACK);
+}
+
+void channelFull() {
+  gfx->fillScreen(BG);
+  channelDynamic();
 }
 
 // ---------------------------------------------------------------- other screens
@@ -394,6 +463,7 @@ void drawFull() {
     case S_SEARCH: searchFull(); break;
     case S_DASH: dashFull(); break;
     case S_SETTINGS: settingsFull(); break;
+    case S_CHANNEL: channelFull(); break;
     default: break;
   }
 #ifdef PANEL_SCREENSHOT
@@ -419,7 +489,11 @@ int knobX(int id) {
   return BAR_X + (int)(BAR_W * v / 100.0f);
 }
 
-void cancelDrag() { s_dragId = 0; s_dragActive = false; s_changed = true; }
+// the rest of the press does nothing either: a drag cut short must not count as a tap on the row
+void cancelDrag() {
+  if (s_dragId || s_pressId >= SL_CH) s_pressId = 0;
+  s_dragId = 0; s_dragActive = false; s_changed = true;
+}
 
 // Channel levels go out while dragging (4 per second); master only on release, because
 // the controller saves its settings to flash on every master change.
@@ -438,7 +512,8 @@ void sendDrag(bool final) {
   if (!final && millis() - s_dragSentAt < 250) return;
   s_dragSentAt = millis(); s_dragSent = s_dragVal;
   int idx = s_rows[s_dragId - SL_CH];
-  s_holdCh[idx] = { s_dragVal, millis() + 3000 };
+  for (int i = 0; i < c->st.nch; i++)
+    if (i == idx || (synced(*c, idx) && synced(*c, i))) s_holdCh[i] = { s_dragVal, millis() + 3000 };
   // other channels: what the panel itself sent last, so a quick second drag does not
   // carry the first channel's old level
   float levels[MAX_CH];
@@ -449,11 +524,18 @@ void sendDrag(bool final) {
 void action(uint8_t id) {
   const Controller* c = cur();
   bool live = c && c->st.valid && c->online;
+  if (id >= SL_CH) {   // a tap on a channel's row, not a drag of its knob
+    if (chanMenu(c) && id - SL_CH < s_nRows) s_chan = s_rows[id - SL_CH];
+    return;
+  }
   switch (id) {
     case B_PREV: if (s_n > 1) netSelect(s_list[(s_sel + s_n - 1) % s_n].id); break;
     case B_NEXT: if (s_n > 1) netSelect(s_list[(s_sel + 1) % s_n].id); break;
     case B_SETTINGS: s_settings = true; s_msg[0] = 0; break;
-    case B_BACK: s_settings = false; break;
+    case B_BACK: s_settings = false; s_chan = -1; break;
+    case B_CH_ON: if (live && chanOpen()) netSetChannelOff(c->id, s_chan, !c->st.ch[s_chan].off); break;
+    case B_CH_SYNC: if (live && chanOpen()) { clearHolds(); netSetChannelSync(c->id, s_chan, !c->st.ch[s_chan].sync); } break;
+    case B_SYNC_ALL: if (live) { clearHolds(); netSetChannelSync(c->id, -1, !allSynced(*c)); } break;
     case B_RESCAN: netRescan(); snprintf(s_msg, sizeof(s_msg), "Searching ..."); s_msgAt = millis(); s_changed = true; break;
     case B_CAL:
       snprintf(s_msg, sizeof(s_msg), touchCalibrate() ? "Touch calibrated" : "Calibration failed, old one kept");
@@ -496,11 +578,12 @@ void handleTouch() {
   if (p && !s_down) {
     s_down = true;
     if (s_dimmed) { s_swallow = true; return; }   // the first touch only wakes the screen
-    s_pressId = hitAt(x, y);
+    s_pressId = hitAt(x, y); s_pressX = x; s_pressY = y; s_travel = 0;
     // a slider moves only when the press starts on its knob; a tap anywhere else on the
-    // bar does nothing. The knob keeps its offset from the finger, so it does not jump
-    // to the finger either.
-    if (s_scr == S_DASH && sliderAllowed(s_pressId)) {
+    // row opens the channel's screen, if it has one. The knob keeps its offset from the
+    // finger, so it does not jump to the finger either.
+    bool label = s_pressId >= SL_CH && y < ROW_Y0 + (s_pressId - SL_CH) * ROW_H + 14;   // the name and level above the bar
+    if (s_scr == S_DASH && !label && sliderAllowed(s_pressId)) {
       // read the knob before the drag is active: during a drag knobX() follows s_dragVal
       int kx = knobX(s_pressId);
       if (abs(x - kx) <= 24) {
@@ -511,8 +594,11 @@ void handleTouch() {
       }
     }
   } else if (p && s_down) {
-    if (s_swallow || !s_dragId) return;
+    if (s_swallow) return;
+    s_travel = max(s_travel, max(abs(x - s_pressX), abs(y - s_pressY)));
+    if (!s_dragId) return;
     if (!sliderAllowed(s_dragId)) { cancelDrag(); return; }   // e.g. the mode left Manual mid-drag
+    if (s_travel < 4) return;   // a finger resting on the knob changes nothing
     // the knob keeps its offset from the finger, except at the ends of the bar, so 0 and
     // 100 % stay reachable however far off-centre the finger landed
     float v = x <= BAR_X ? 0.0f : x >= BAR_X + BAR_W ? 100.0f : sliderValue(x + s_dragOffset);
@@ -523,7 +609,7 @@ void handleTouch() {
     if (s_dragId) {
       if (s_dragActive && sliderAllowed(s_dragId)) sendDrag(true);
       cancelDrag();
-    } else if (s_pressId && hitAt(x, y) == s_pressId) action(s_pressId);
+    } else if (s_pressId && hitAt(x, y) == s_pressId && (s_pressId < SL_CH || s_travel <= 12)) action(s_pressId);   // a swipe along a row is not a tap
     s_pressId = 0;
   }
 }
@@ -579,7 +665,7 @@ void uiLoop() {
     uint16_t id = s_n ? s_list[sel].id : 0;
     s_sel = sel;
     // another controller on screen: a message about the last one's command goes
-    if (id != s_selId) { s_selId = id; s_full = true; clearHolds(); cancelDrag(); s_netMsg[0] = 0; }
+    if (id != s_selId) { s_selId = id; s_full = true; clearHolds(); cancelDrag(); s_netMsg[0] = 0; s_chan = -1; }
     s_changed = true;
     char m[40]; uint16_t errId = 0;
     uint32_t seq = netLastError(m, sizeof(m), &errId);
@@ -590,11 +676,13 @@ void uiLoop() {
     }
   }
   if (s_netMsg[0] && millis() - s_netMsgAt > 5000) { s_netMsg[0] = 0; s_changed = true; }
+  if (s_chan >= 0 && !chanOpen()) s_chan = -1;
   NetState ns = netState();
   Screen want = ns == NetState::Portal ? S_SETUP
               : s_settings ? S_SETTINGS
               : ns == NetState::Connecting ? S_CONNECTING
-              : s_n == 0 ? S_SEARCH : S_DASH;
+              : s_n == 0 ? S_SEARCH
+              : s_chan >= 0 ? S_CHANNEL : S_DASH;
   if (want != s_scr) { s_scr = want; s_full = true; cancelDrag(); s_pressId = 0; }   // no drag survives a screen change
   if (s_scr == S_DASH && cur()) {
     const Controller& c = *cur();
@@ -611,6 +699,7 @@ void uiLoop() {
   if (s_full) { drawFull(); s_full = false; s_changed = false; }
   else if (s_changed) {
     if (s_scr == S_DASH) dashDynamic();
+    else if (s_scr == S_CHANNEL) channelDynamic();
     else if (s_scr == S_SETTINGS) settingsInfo();
     s_changed = false;
   }

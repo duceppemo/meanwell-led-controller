@@ -41,11 +41,32 @@ on `ledctrl.local`.
 **Settings that take effect at the next reboot:** hostname (mDNS and OTA name), sensor
 pins (I2C and 1-Wire) and knob pins. The UI labels say so next to each one.
 
+## Several channels: sync and On / Off
+
+With more than one active channel (for example the [three-channel board](../hardware/pcb-3ch/), one
+driver per channel), each channel on the Dashboard has two buttons:
+
+- **On / Off** switches that channel alone. Switched off, it stays off in every mode, through knob
+  turns and power cuts, until you switch it on again. It then goes to the level it would have had.
+  The other channels don't change.
+- **Sync** makes the channel move together with the other synced ones: they share one curve in the
+  Schedule and one level in Manual, where dragging one slider moves them all. Synced channels
+  start from the curve and the level of the first one in the list. *Sync all* / *Unsync all* does it for
+  every enabled channel.
+
+Each channel keeps its own minimum, maximum, gamma and effects, so an XLG and an HLG-C driver can be
+synced. A channel's own curve stays stored while it is synced, and comes back when you unsync it,
+unless you edited the shared curve in the meantime: saving a shared curve stores it for every synced
+channel.
+
+A new controller has one active channel. To use more, set *Active channels* in Settings →
+Channels and tick *On* for each one.
+
 ## Pages
 
 | Tab | What it does |
 |---|---|
-| **Dashboard** | Live bars per channel (output, target marker, driver %), mode buttons Auto / Manual / Off, manual sliders, timed pause (15 min – 4 h, returns to Auto), master level, Preview day, Storm trigger, current moon / cloud / thermal / acclimation / relay state. |
+| **Dashboard** | Live bars per channel (output, target marker, driver %), On / Off and Sync per channel, mode buttons Auto / Manual / Off, manual sliders, timed pause (15 min – 4 h, returns to Auto), master level, Preview day, Storm trigger, current moon / cloud / thermal / acclimation / relay state. |
 | **Schedule** | Profiles (up to 5, e.g. Seedling / Veg / Bloom): rename, add, delete, set active. Interactive 24 h graph of all channels, click to add a point, point table with time and level, smooth (cosine) toggle, sunrise/sunset wizard, copy curve to all channels. |
 | **Effects** | Lunar cycle (max % at full moon, per-channel opt-in), passing clouds (depth, min/max gap), lightning enable, acclimation (start %, days, start now), thermal protection thresholds. |
 | **Settings** | Device name, hostname, AP password (empty or 8–63 characters), units (12- or 24-hour clock, °C or °F, for this page and the touch panel), Wi-Fi scan and connect, timezone and NTP, PWM frequency / resolution, max change rate (slew), level while the clock is unknown, relay pin / active low / off delay, SHT31-D I2C pins and DS18B20 1-Wire pin, knob pins / % per click / steps per click / reverse / auto-return (also used by the touch panel's Manual), channel table (enable, name, GPIO, invert, min, max, gamma, moon, effects). Each Save sends only that page; the Wi-Fi network is changed with *Connect*, not with Save. |
@@ -92,13 +113,14 @@ curl -X POST -H "X-Requested-With: curl" http://ledctrl-xxxx.local/api/reboot
 
 | Endpoint | Body / result |
 |---|---|
-| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot), `bootWarnings` (only when the stored settings had something this firmware refused or changed at boot, such as a pin it cannot use: the same kind of text as `"warning"`; the web UI shows it once per page load and in System). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
+| `GET /api/status` | `fw`, `name`, `uptimeS`, `heap`, `time{now,epoch,synced,approx,known,minute,tz}`, `wifi{ap,apSsid,apIp,connected,state,reason,attempt,apClosesInS,ssid,ip,rssi,hostname,mac}`, `sensors{temp,hum,local,source}`, `engine{mode,manualSource,modeTimeoutS,profile,profileIndex,simMinute (preview only),thermal,acclimation,cloud,shutdown,flash,relay,stormS,moon,moonPhase,channels[{name,enabled,sync,off,target,output,driver,manual,base}]}`, `master`, `knob` (encoder fitted), `knobDiag{a,b,btn,running,levelA,levelB,levelBtn,rawChanges,edges,skips,clicks,presses,stepsPerClick}` (see the knob troubleshooting table in HARDWARE.md), `storageError` (an NVS save failed since boot), `bootWarnings` (only when the stored settings had something this firmware refused or changed at boot, such as a pin it cannot use: the same kind of text as `"warning"`; the web UI shows it once per page load and in System). `sensors.source` is `sht31`, `ds18b20`, `external` or null; `manualSource` is `knob` or `web`; `base` is the level before master, acclimation and thermal scaling. |
 | `GET /api/config` | all settings (passwords masked as `********`) plus `maxChannels`, `maxProfiles`, `maxPoints` |
 | `POST /api/config` | same shape; unknown keys ignored, missing keys keep their value, masked passwords are not overwritten. Pins the chip cannot use, the BOOT button's and status LED's pins, a pin already used by another function (an enabled channel, relay, knob, I2C, 1-Wire; a disabled channel's pin is free), a hostname that is not 1–31 of `A–Z a–z 0–9 -` without a leading or trailing `-`, and AP passwords of 1–7 characters are refused: the old value stays, and an enabled channel that would lose its pin to a clash is disabled instead. The response then carries `"warning"` listing what was refused in that request, and the web UI shows it. A changed hostname keeps working alongside the old one until the next reboot, so the page that saved it is not locked out. `units{clock:"24h"\|"12h", temp:"C"\|"F"}` only changes how the web UI and the touch panel show values: the API always uses 24-hour time and °C, thermal protection settings and `/api/sensors` included. |
 | `GET /api/profiles` | `{active, profiles:[{name, smooth, channels:[[[minute, level], …], …]}]}` |
 | `POST /api/profiles` | same shape, replaces all profiles |
 | `POST /api/profiles/active` | `{"index": 1}` |
 | `POST /api/mode` | `{"mode":"auto"}` · `{"mode":"off","timeoutS":900}` · `{"mode":"manual","levels":[50,50,0,0],"timeoutS":0}`; `timeoutS` up to 7 days |
+| `POST /api/channels` | `{"channels":[{"index":0,"off":true},{"index":1,"sync":true}]}` switches channels on or off and syncs them. `index` counts from 0; `off` and `sync` are optional, and what you leave out stays as it is. If any entry is invalid, the answer is 400 and nothing changes. Controller 0.3.7 or later |
 | `POST /api/master` | `{"master": 80}` |
 | `POST /api/preview` | `{"seconds": 60}` or `{"stop": true}` |
 | `POST /api/storm` | `{"seconds": 60}` or `{"stop": true}` (lightning must be enabled) |
@@ -123,6 +145,11 @@ rest_command:
     method: post
     content_type: application/json
     payload: '{"mode":"off","timeoutS":900}'
+  grow_light_2_off:                      # one driver off, the others unchanged
+    url: http://ledctrl-xxxx.local/api/channels
+    method: post
+    content_type: application/json
+    payload: '{"channels":[{"index":1,"off":true}]}'
   grow_light_temp:
     url: http://ledctrl-xxxx.local/api/sensors
     method: post

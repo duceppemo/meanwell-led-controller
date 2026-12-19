@@ -57,7 +57,9 @@ Settings → Channels so the firmware compensates. The `xiao-c3` build ticks it 
 
 Because the pull-up is only 100 µA, the rising edge is slow (RC of the driver's input).
 Keep the PWM frequency at **≤ 1 kHz** with this circuit. If several drivers share one
-channel, the current adds up (100 µA × N), which is fine for the transistor.
+channel, the current adds up (100 µA × N), which is fine for the transistor. To dim up to three
+drivers separately from one XIAO, use a stage for each: that is what the
+[three-channel board](../hardware/pcb-3ch/) has.
 
 **Boot state matters.** Until the firmware configures the pins (a few hundred ms after
 power-up, longer after a crash) the GPIOs are not driven; at most a weak internal pull is
@@ -295,6 +297,7 @@ A rotary encoder with a push switch dims the light at the fixture without the we
   steps it by 2 % per click, with no slew delay. Fast spins in one direction move up to 4
   times further per click. On boards
   with several channels they all move together and keep their ratio.
+  A channel that is switched off stays off.
 - **Press:** back to Auto, so the schedule takes over again.
 - The web UI shows **MANUAL · KNOB** while the knob is in control. Thermal protection
   and the relay keep working.

@@ -5,9 +5,13 @@ same outline, same M2 holes 56 x 36 mm apart, and every part in the hole the per
 gives it, so it fits printed enclosure v10 (hardware/enclosure), made for either board.
 Through-hole parts, hand-soldered.
 
+With --three-channels it makes the three-channel board instead, in ../pcb-3ch: the same outline,
+holes, XIAO, knob and sensor parts, with three output stages (D1, D5, D10) and a 6-way terminal,
+for the enclosure with three RJ12 jacks. It has no perfboard version.
+
 Run with KiCad's own Python (it needs pcbnew), from any folder:
     "C:/Program Files/KiCad/10.0/bin/python.exe" gen_pcb.py
-It writes the project next to this script, checks it (ERC, the netlist against the perfboard's
+It writes the project next to this script (or to ../pcb-3ch), checks it (ERC, the netlist against the perfboard's
 in docs/images/gen_perfboard.py, DRC with schematic parity) and exports Gerbers, drill files, a
 STEP model and renders. The exports are written to build/export and moved into place only when
 all of them succeeded. If a check fails (ERC, DRC, or the netlist or hole check), an export
@@ -30,13 +34,17 @@ from pathlib import Path
 
 import pcbnew
 
-OUT = Path(__file__).resolve().parent
-NAME = "meanwell_led_controller"
-LIB = NAME                                   # project library nickname (symbols and footprints)
+HERE = Path(__file__).resolve().parent
+THREE = "--three-channels" in sys.argv[1:]
+if set(sys.argv[1:]) - {"--three-channels"}:          # a mistyped flag must not rebuild the other board
+    sys.exit("usage: gen_pcb.py [--three-channels]")
+OUT = HERE.parent / "pcb-3ch" if THREE else HERE
+NAME = "meanwell_led_controller" + ("_3ch" if THREE else "")
+LIB = "meanwell_led_controller"              # project library nickname (symbols and footprints)
 KICAD_BIN = Path(sys.executable).parent
 CLI = str(KICAD_BIN / "kicad-cli.exe")
 SHARE = KICAD_BIN.parent / "share" / "kicad"
-REV, DATE = "1.0", "2026-12-15"
+REV, DATE = "1.0", "2026-12-19" if THREE else "2026-12-15"
 NS = uuid.UUID("6f1c2a52-6b0e-4d1e-9f39-2b8f0c7d5a10")
 
 
@@ -80,6 +88,17 @@ NETS = {   # ref -> {pin: net}; None = not connected
     "J3": {"1": "GND", "2": "SDA", "3": "SENSOR_3V3", "4": "SCL"},    # to the TRRS jack
     "J4": {"1": "GND", "2": "+3V3", "3": "KNOB_SW", "4": "KNOB_B", "5": "KNOB_A"},  # knob, KY-040
 }
+# Three channels: stage n is (base resistor, boot pull-up, transistor, XIAO pin, top row on the
+# board). J2 carries DIM- and DIM+ of channels 1 to 3 from the USB edge down.
+STAGES = [("R1", "R2", "Q1", "2", 1), ("R6", "R7", "Q2", "6", 5), ("R8", "R9", "Q3", "11", 9)]
+if THREE:
+    NETS["J2"] = {}
+    for n, (rb, rp, qn, pin, _) in enumerate(STAGES, 1):
+        NETS["U1"][pin] = f"PWM{n}"
+        NETS[rb] = {"1": f"PWM{n}", "2": f"BASE{n}"}
+        NETS[rp] = {"1": "+3V3", "2": f"BASE{n}"}
+        NETS[qn] = {"1": f"DIM{n}+", "2": f"BASE{n}", "3": "GND"}
+        NETS["J2"].update({str(8 - 2 * n): "GND", str(7 - 2 * n): f"DIM{n}+"})
 POWER = {"GND", "+3V3"}
 
 # ============================================================================ symbols
@@ -230,6 +249,25 @@ NOTES = [
     (40.64, 113.03, "J4: KY-040 module or bare encoder.\nThe module's + pin must be on 3.3 V.", 1.27),
 ]
 
+if THREE:
+    SYMBOLS = [x for x in SYMBOLS if x[0] not in ("R1", "R2", "Q1", "J2")]
+    for n, (rb, rp, qn, _, _) in enumerate(STAGES):
+        y = 60.96 + 30.48 * n
+        SYMBOLS += [(rb, "Device:R", "1k", f"{LIB}:{R_VERT}", 201.93, y, 90),
+                    (rp, "Device:R", "10k", f"{LIB}:{R_VERT}", 182.88, y, 0),
+                    (qn, "Transistor_BJT:BC547", "BC547B", "Package_TO_SOT_THT:TO-92_Inline_Wide", 229.87, y, 0)]
+    SYMBOLS.append(("J2", "Connector:Screw_Terminal_01x06", "DIM to the drivers",
+                    "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-6-5.08_1x06_P5.08mm_Horizontal",
+                    266.7, 91.44, 0))
+    NOTES[0] = (40.64, 30.48, "Mean Well LED controller: XIAO ESP32-C3, three dimming channels", 2.0)
+    NOTES[1] = (40.64, 36.83, "Same outline and holes as the one-channel board; for the enclosure with three RJ12 jacks. "
+                              "Power: 5 V USB-C into the XIAO; its 5V pin is left open.", 1.27)
+    NOTES[2] = (158.75, 43.18, "Three open-collector stages, docs/HARDWARE.md option A. GPIO high = transistor on = driver "
+                               "at 0 %: tick Invert.\nR2, R7 and R9 hold them on (lights off) until the firmware drives "
+                               "the pins. PWM 1 kHz or less.", 1.27)
+    NOTES[3] = (175.26, 143.51, "J2 goes to three RJ12 keystone jacks, one per driver: pin 2 DIM+, pin 5 DIM-.\n"
+                                "GND meets the drivers at DIM- only, never at the LED outputs.", 1.27)
+
 
 def xform(x, y, rot, px, py):
     """Library point (y up) -> sheet point (y down) for a symbol at (x, y) rotated rot degrees."""
@@ -312,7 +350,7 @@ def build_schematic():
         for n, (xy, a) in pins.items():
             net = NETS.get(ref, {}).get(n)
             if net:     # on a header, power symbols go out past the neighbouring pins' labels
-                stub(xy, a, net, 10.16 if net in POWER and ref in ("J3", "J4") else 2.54)
+                stub(xy, a, net, 10.16 if net in POWER and (ref in ("J3", "J4") or THREE and ref == "J2") else 2.54)
             else:
                 items.append(f'(no_connect (at {xy[0]} {xy[1]}) (uuid {q(uid("nc", ref, n))}))')
     # GND has no power output pin (the XIAO is fed through its USB-C): flag it, off to one side
@@ -325,7 +363,7 @@ def build_schematic():
     sch = (f'(kicad_sch (version 20250114) (generator "gen_pcb.py") (generator_version "10.0") '
            f'(uuid {q(root)}) (paper "A4") '
            f'(title_block (title "Mean Well LED controller, XIAO ESP32-C3") (date "{DATE}") (rev "{REV}") '
-           f'(comment 1 "One dimming channel; drop-in for the 60 x 40 mm perfboard") '
+           f'(comment 1 "{"Three dimming channels" if THREE else "One dimming channel; drop-in for the 60 x 40 mm perfboard"}") '
            f'(comment 2 "Generated by gen_pcb.py: edit the script, not this file")) '
            f'(lib_symbols {" ".join(dump(cache[i]) for i in lib_ids)}) '
            + "\n".join(items) +
@@ -513,6 +551,32 @@ KEEP_OUT = [("RJ12 keystone above", g(12.4, 7.6), (55.3, g(0, 13.6)[1])),   # st
             ("probe jack", (0.0, 27.0), (15.5, 35.3)),
             ("probe jack", (4.7, 35.3), (15.5, 38.0))]
 
+if THREE:
+    for d in (PLACE, EXPECT):
+        for ref in ("R1", "R2", "Q1", "J2"):
+            del d[ref]
+    PLACE["J2"] = ((16, 10), 90)             # pad 1 (DIM3+) at the bottom, pad 6 (DIM1-) at the USB edge
+    EXPECT["J2"] = {str(6 - k): (16, 2 * k) for k in range(6)}
+    TRACKS = [t for t in TRACKS if t[0] in ("KNOB_A", "KNOB_B", "KNOB_SW", "SENSOR_3V3", "SDA", "SCL")] + [
+        ("+3V3", "B", 0.5, [(8, 3), (7, 3), (7, 9), (6, 9)]),            # to R5, then R3 and J4 +
+        ("+3V3", "B", 0.5, [(0, 6), (1, 6), (1, 9), (6, 9)]),
+        ("+3V3", "B", 0.5, [(8, 3), (9, 3)]),                            # rail to the boot pull-ups
+        ("+3V3", "B", 0.5, [(9, 0), (9, 8)]),
+        ("PWM1", "F", 0.3, [(2, 2), (3, 2), (3, 0), (10, 0), (10, 1)]),  # over the XIAO's USB end
+        ("PWM2", "F", 0.3, [(2, 6), (2.5, 5.5), (9.5, 5.5), (10, 5)]),   # under the XIAO, between its pins
+        ("PWM3", "B", 0.3, [(8, 4), (8.5, 4.5), (8.5, 8.5), (9, 9), (10, 9)]),
+    ]
+    for n, (rb, rp, qn, _, r) in enumerate(STAGES, 1):
+        # standing resistors side by side, their base ends together; the transistor below them
+        PLACE.update({rb: ((10, r), 0), rp: ((13, r), 180), qn: ((13, r + 2), 180)})
+        EXPECT.update({rb: {"1": (10, r), "2": (11, r)}, rp: {"1": (13, r), "2": (12, r)},
+                       qn: {"1": (13, r + 2), "2": (12, r + 2), "3": (11, r + 2)}})
+        TRACKS += [(f"BASE{n}", "F", 0.3, [(11, r), (12, r), (12, r + 2)]),
+                   (f"DIM{n}+", "F", 0.5, [(13, r + 2), (15, r + 2), (16, r + 1)]),
+                   ("GND", "B", 0.6, [(11, r + 2), (12, r + 1), (14, r + 1), (14, r - 1), (16, r - 1)]),   # emitter to DIM-
+                   ("+3V3", "B", 0.5, [(9, r - 1), (12, r - 1), (13, r)])]
+    KEEP_OUT = [k for k in KEEP_OUT if k[0] != "RJ12 keystone above"]    # the jacks sit beside the board
+
 
 def read_netlist(path):
     tree = parse(path.read_text(encoding="utf-8"))
@@ -695,8 +759,31 @@ def build_pcb(netlist):
             board.Add(s)
 
     # Silkscreen: 1.0 mm text, 0.15 mm lines (the usual board-maker minimum)
+    if THREE:
+        where = {"J2": (g(16, 10)[0], g(16, 10)[1] + 4.2)}           # in front of the terminal
+        where.update({st[2]: (g(11, 0)[0] - 2.4, g(0, st[4] + 2)[1]) for st in STAGES})   # left of the transistor
+        for fp in board.GetFootprints():
+            if fp.GetReference() in where:
+                fp.Reference().SetPosition(P(*where[fp.GetReference()]))
+                fp.Reference().SetTextAngleDegrees(0)
+        for n, (rb, rp, qn, _, r) in enumerate(STAGES, 1):
+            for ref, c, val in ((rb, 10.4, "1k"), (rp, 12.5, "10k")):     # above the resistors
+                f = next(x for x in board.GetFootprints() if x.GetReference() == ref)
+                x, y = g(c, r)
+                f.Reference().SetPosition(P(x - 0.9, y - 1.85))
+                f.Reference().SetTextAngleDegrees(0)
+                f.Reference().SetTextSize(pcbnew.VECTOR2I(mm(0.8), mm(0.8)))
+                f.Reference().SetTextThickness(mm(0.12))
+                text(val, x + 1.2, y - 1.85, 0.8)
+            text(f"DIM{n}-", g(18, r - 1)[0] + 1.2, g(18, r - 1)[1], 0.8, just=-1)    # in front of each wire entry
+            text(f"DIM{n}+", g(18, r + 1)[0] + 1.2, g(18, r + 1)[1], 0.8, just=-1)
+            y = g(16, r)[1]                                                          # arrow: wires go in from the right
+            line([(56.0, y), (52.6, y)])
+            line([(53.6, y - 0.6), (52.6, y), (53.6, y + 0.6)])
+            for lbl, c in (("E", 11), ("B", 12), ("C", 13)):                         # flat face to the USB edge
+                text(lbl, g(c, r + 2)[0], g(c, r + 2)[1] - 2.6, 0.8)
     for fp in board.GetFootprints():          # resistor values next to their references
-        if fp.GetReference() in ("R1", "R2"):
+        if not THREE and fp.GetReference() in ("R1", "R2"):
             fp.Value().SetLayer(pcbnew.F_SilkS)
         if fp.GetReference() in ("R3", "R4", "R5"):   # standing: references in the row below,
             c = {"R3": 5, "R5": 6, "R4": 7}[fp.GetReference()]     # values in a list beside them
@@ -708,20 +795,21 @@ def build_pcb(netlist):
         text(lbl, g(0, r)[0] - 1.8, g(0, r)[1], just=1)          # between the header and the left edge
     for lbl, c in (("GND", 5), ("SDA", 6), ("VIN", 7), ("SCL", 8)):
         text(lbl, g(c, 12)[0], g(c, 12)[1] + 2.9, angle=90)      # turned: 2.54 mm is too narrow
-    text("DIM-", g(18, 0)[0] + 1.4, g(18, 0)[1], just=-1)        # in front of each wire entry
-    text("DIM+", g(18, 2)[0] + 1.4, g(18, 2)[1], just=-1)
-    y = g(16, 1)[1]                                               # arrow: wires go in from the right
-    line([(56.0, y), (52.2, y)])
-    line([(53.2, y - 0.6), (52.2, y), (53.2, y + 0.6)])
-    for lbl, c in (("E", 15), ("B", 16), ("C", 17)):              # BC547, flat face to the USB edge
-        text(lbl, g(c, 6)[0], g(c, 6)[1] - 2.7)
+    if not THREE:
+        text("DIM-", g(18, 0)[0] + 1.4, g(18, 0)[1], just=-1)        # in front of each wire entry
+        text("DIM+", g(18, 2)[0] + 1.4, g(18, 2)[1], just=-1)
+        y = g(16, 1)[1]                                               # arrow: wires go in from the right
+        line([(56.0, y), (52.2, y)])
+        line([(53.2, y - 0.6), (52.2, y), (53.2, y + 0.6)])
+        for lbl, c in (("E", 15), ("B", 16), ("C", 17)):              # BC547, flat face to the USB edge
+            text(lbl, g(c, 6)[0], g(c, 6)[1] - 2.7)
     text("KNOB", g(0, 2)[0] - 0.5, g(0, 2)[1] - 0.3)
     for k, s in enumerate(("R3 4k7", "R4 4k7", "R5 47")):   # standing resistors' values
         text(s, 7.3, g(0, 9)[1] + 1.3 * k, 0.8, just=-1)
     text("SHT31-D", g(9, 12)[0] - 0.4, g(7, 12)[1] + 2.9, just=-1)
     text("USB-C", g(5, 0)[0], 1.2)
-    text(f"Mean Well LED controller  XIAO ESP32-C3  rev {REV}", 30.0, 36.1, 1.0, pcbnew.B_SilkS)
-    text("GND = DIM-.  Q1 BC547, flat face toward the USB edge", 30.0, 38.0, 1.0, pcbnew.B_SilkS)
+    text(f"Mean Well LED controller{', 3 channels' if THREE else ''}  XIAO ESP32-C3  rev {REV}", 30.0, 36.1, 1.0, pcbnew.B_SilkS)
+    text(f"GND = DIM-.  Q1{' to Q3' if THREE else ''} BC547, flat face toward the USB edge", 30.0, 38.0, 1.0, pcbnew.B_SilkS)
 
     pcbnew.SaveBoard(str(path), board)
     # The pour is filled by kicad-cli, whose filler knows the board's edge and hole clearances
@@ -735,8 +823,11 @@ PERFBOARD_NET = {"KA": "KNOB_A", "KB": "KNOB_B", "KSW": "KNOB_SW", "3V3": "+3V3"
 
 
 def check_perfboard():
-    """NETS and EXPECT against the perfboard drawing's own parts list, hole by hole."""
-    gen = OUT.parent.parent / "docs" / "images" / "gen_perfboard.py"
+    """NETS and EXPECT against the perfboard drawing's own parts list, hole by hole. For three
+    channels, only the parts both boards share, which is what the enclosure's fit rests on."""
+    shared = {"U1", "J3", "J4", "R3", "R4", "R5"} if THREE else set(EXPECT)
+    names = dict(PERFBOARD_NET, PWM="PWM1") if THREE else PERFBOARD_NET
+    gen = HERE.parent.parent / "docs" / "images" / "gen_perfboard.py"
     argv = sys.argv
     sys.argv = [str(gen), str(OUT / "build" / "perfboard.svg")]
     try:
@@ -745,7 +836,11 @@ def check_perfboard():
         sys.argv = argv
     bad = []
     for ref, pins in EXPECT.items():
-        holes = {h: PERFBOARD_NET.get(n, n) if n else None for h, n, _ in parts[ref]}
+        if ref not in shared:
+            continue
+        holes = {h: names.get(n, n) if n else None for h, n, _ in parts[ref]}
+        if THREE and ref == "U1":
+            holes.update({pins[p]: NETS["U1"][p] for p in ("6", "11")})     # D5 and D10, free on the perfboard
         if set(holes) != set(pins.values()):
             bad.append(f"  {ref}: holes {sorted(pins.values())} here, {sorted(holes)} on the perfboard")
             continue
@@ -753,7 +848,7 @@ def check_perfboard():
             if NETS[ref].get(pin) != holes[hole]:
                 bad.append(f"  {ref}.{pin} at {hole}: {NETS[ref].get(pin)} here, {holes[hole]} on the perfboard")
     missing = set(parts) - set(EXPECT) - {"W1"}      # W1 is a track on the PCB
-    bad += [f"  {ref}: on the perfboard, not on the PCB" for ref in sorted(missing)]
+    bad += [f"  {ref}: on the perfboard, not on the PCB" for ref in sorted(missing) if not THREE]
     assert not bad, "NETS/EXPECT differ from docs/images/gen_perfboard.py:\n" + "\n".join(bad)
 
 
@@ -763,10 +858,10 @@ def check_netlist(pin_net):
         if ref in NETS and not net.startswith("unconnected-"):
             got[(ref, pin)] = net.lstrip("/")
     want = {(ref, pin): net for ref, pins in NETS.items() for pin, net in pins.items() if net}
-    assert got == want, ("schematic netlist differs from the perfboard's:\n"
-                         + "\n".join(f"  {k}: schematic {got.get(k)}, perfboard {want.get(k)}"
+    assert got == want, ("schematic netlist differs from NETS:\n"
+                         + "\n".join(f"  {k}: schematic {got.get(k)}, NETS {want.get(k)}"
                                      for k in sorted(set(got) | set(want)) if got.get(k) != want.get(k)))
-    print(f"netlist matches the perfboard: {len(want)} connected pins, {len(set(want.values()))} nets")
+    print(f"netlist matches {'NETS' if THREE else 'the perfboard'}: {len(want)} connected pins, {len(set(want.values()))} nets")
 
 
 def report(kind, path):
@@ -835,7 +930,9 @@ def restore(saved, kept, failed):
 
 def main():
     tmp = OUT / "build"
-    tmp.mkdir(exist_ok=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    if THREE:
+        shutil.copy2(HERE / ".gitignore", OUT / ".gitignore")
     kept = snapshot(tmp / "previous")
     try:
         sch, pcb = generate_and_check(tmp)

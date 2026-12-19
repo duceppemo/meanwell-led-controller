@@ -44,6 +44,11 @@ table.kv td:first-child{color:var(--muted);width:45%}
 .ch:last-child{border-bottom:0}
 .ch .row{justify-content:space-between;gap:8px}
 .ch .nm{flex:1}
+button.tgl{background:var(--card2);color:var(--muted);border:1px solid var(--line);padding:5px 12px;font-size:13px}
+button.tgl.on{color:var(--fg);border-color:var(--acc2)}
+button.tgl.onoff.on{border-color:var(--ok)}
+.ch .pct{min-width:48px;text-align:right}
+#syncInfo:not(:empty){margin:-4px 0 10px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
 .bar{position:relative;height:10px;background:var(--bg);border-radius:5px;margin:6px 0;overflow:hidden}
 .bar .fill{height:100%;transition:width .3s}

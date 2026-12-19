@@ -120,6 +120,26 @@ lengths if a boss or insert comes out deeper than planned:
 Digi-Key stocks neither size in a button head.
 
 
+## Three-driver controller
+
+For the [three-channel board](../hardware/pcb-3ch/) in the
+[three-driver enclosure](../hardware/enclosure-3ch/) (100 × 80 mm). It is not fabricated or tested
+yet. Use the list for the [one-driver controller](#controller-on-perfboard), without the perfboard,
+and change these quantities:
+
+| Ref | Qty | Part | Notes |
+|---|---|---|---|
+| Q1, Q2, Q3 | 3 | BC547B | one per channel |
+| R1, R6, R8 | 3 | 1 kΩ, ¼ W | standing |
+| R2, R7, R9 | 3 | 10 kΩ, ¼ W | standing |
+| J2 | 1 | Screw terminal, 6 positions, 5.08 mm: Phoenix Contact 1729160 (MKDSN 1,5/6-5,08) | replaces the 2-way one |
+| (jack) | 3 | RJ12 (6P6C) keystone jack, CAT3 | body up to 20 mm wide |
+| (cable) | 3 | Telephone cable, RJ11 6P4C plugs (pins 2–5 wired) | check the polarity of each one |
+| Board | 1 | the [three-channel PCB](../hardware/pcb-3ch/) | upload `hardware/pcb-3ch/fab/meanwell_led_controller_3ch_gerbers.zip` |
+| (knob cable) | 1 | 5-way socket cable, 10 cm or more | the knob is farther from J4 |
+
+The [enclosure hardware](#enclosure-hardware) is the same.
+
 ## Parts used for the prototype
 
 The Amazon.ca listings bought for the first build, besides the screw kits above:

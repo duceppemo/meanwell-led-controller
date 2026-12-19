@@ -72,12 +72,26 @@ The dashboard shows one controller at a time.
 |---|---|
 | **Top bar** | `<` `>` switch between controllers. The name is the controller's device name, or its hostname (`ledctrl-xxxx`) if it was never renamed. The three lines on the right open the settings. |
 | **Mode line** | Auto with the active schedule profile, Manual (with "knob" when set by the controller's knob), Off, Preview, or THERMAL SHUTDOWN. A timed mode shows the minutes left. On the right: the controller's clock, temperature and humidity (when it has an SHT31-D or one is posted to it), in the units chosen in that controller's web UI (Settings → Units: 12- or 24-hour, °C or °F); a change shows within a minute. |
-| **Channel bars** | Up to three enabled channels, in the web UI's colours, with a white marker at the level the light is heading for. In **Manual**, drag a bar's white knob to set that channel; a press elsewhere on the bar does nothing. If a controller has more channels, the third row says how many more there are in the web UI. |
+| **Channel bars** | Up to three enabled channels, in the web UI's colours, with a white marker at the level the light is heading for. In **Manual**, drag a bar's white knob to set that channel; a press elsewhere on the bar does not change the level. If a controller has more channels, the third row says how many more there are in the web UI. |
 | **Master** | Drag the knob to scale every channel. The new value is sent when you let go. |
 | **Auto** | back to the schedule |
 | **Manual** | starts Manual from the level the light is at. Like the knob, it goes back to Auto by itself after the controller's *Back to Auto after* time (web UI, Settings → Knob); each drag restarts that time. With 0 there, Manual stays until you tap Auto. |
 | **Off** | lights off until you choose another mode |
 | **30 min off** | lights off for 30 minutes, then back to Auto by itself |
+
+**Several channels on one controller.** Tap a channel's name or level, above
+its bar, to open that channel's screen:
+
+| Button | What it does |
+|---|---|
+| **Switch off** / **Switch on** | this channel only; the others don't change. It stays off in every mode until you switch it on. |
+| **Sync** / **Synced** | the channel shares one schedule and one level with the other synced channels: in Manual, dragging one moves them all |
+| **Sync all channels** / **Unsync all channels** | the same for every channel of this controller |
+| **Back** | to the dashboard |
+
+The dashboard marks synced channels *(synced)* and shows *off* for one that is switched off. This needs
+controller firmware 0.3.7 or later and more than one enabled channel; otherwise the rows don't react
+to a tap. More about sync in [WEB_UI.md](WEB_UI.md#several-channels-sync-and-on--off).
 
 Changes made elsewhere (web UI, the knob on the controller, the schedule) show on the
 panel within about 2 seconds. If a command cannot be delivered (the controller does not

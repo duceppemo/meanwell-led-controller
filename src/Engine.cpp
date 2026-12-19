@@ -15,6 +15,8 @@ static float    s_knobRatio[MAX_CHANNELS];
 static float    s_knobLevel = 0;          // brightest channel while the knob is in control
 static float    s_target[MAX_CHANNELS];
 static float    s_output[MAX_CHANNELS];
+static float    s_sent[MAX_CHANNELS];     // Manual levels as a client last sent them, -1 = none since
+static bool     s_back[MAX_CHANNELS];     // switched on again, still ramping up to its level
 static float    s_thermal = 1, s_accl = 1, s_cloud = 1;
 static bool     s_shutdown = false, s_flash = false;
 static double   s_moon = 0;
@@ -37,7 +39,35 @@ static void relayWrite(bool on) {
   if (s_relayPin >= 0) digitalWrite(s_relayPin, (on != s_relayActiveLow) ? HIGH : LOW);
 }
 
+// Synced channels act as one light: they follow the schedule of the first of them (the
+// leader) and share one manual level. Each keeps its own pin, min / max, gamma, effects and
+// off switch, so drivers with different minimums still match. The other channels' own
+// schedules stay stored and apply again once they leave the group.
+static bool synced(uint8_t i) { return i < cfg.numChannels && cfg.ch[i].enabled && cfg.ch[i].sync; }
+static int8_t syncLeader() {
+  for (uint8_t i = 0; i < cfg.numChannels; i++) if (synced(i)) return i;
+  return -1;
+}
+
+void engineChannelsChanged() {
+  for (float& v : s_sent) v = -1;
+  int8_t lead = syncLeader();
+  for (uint8_t i = 0; i < cfg.numChannels; i++) if (synced(i)) { s_manual[i] = s_manual[lead]; s_knobRatio[i] = s_knobRatio[lead]; }
+  if (!s_knob) return;
+  // The knob is in control: its level is that of the brightest channel that is on, which may
+  // be another one now. Without this it could stop short of 100 %.
+  float mx = 0;
+  for (uint8_t i = 0; i < cfg.numChannels; i++) {
+    if (s_knobLevel > 0.01f) s_knobRatio[i] = s_manual[i] / s_knobLevel;
+    if (cfg.ch[i].enabled && !cfg.ch[i].off) mx = max(mx, s_knobRatio[i]);
+  }
+  if (mx < 0.001f) return;
+  s_knobLevel *= mx;
+  for (uint8_t i = 0; i < cfg.numChannels; i++) s_knobRatio[i] /= mx;
+}
+
 void engineConfigChanged() {
+  engineChannelsChanged();
   s_clouds.setParams(cfg.cloudDepth, cfg.cloudMinGap, cfg.cloudMaxGap);
   if (cfg.relayPin != s_relayPin || cfg.relayActiveLow != s_relayActiveLow) {
     // leave a pin that is no longer the relay pin switched off, not stuck in its last state
@@ -55,12 +85,13 @@ static void relayLoop(uint32_t now, bool anyOn) {
 }
 
 void engineBegin() {
-  for (uint8_t i = 0; i < MAX_CHANNELS; i++) { s_manual[i] = 0; s_base[i] = 0; s_target[i] = 0; s_output[i] = 0; s_knobRatio[i] = 0; }
+  for (uint8_t i = 0; i < MAX_CHANNELS; i++) { s_manual[i] = 0; s_base[i] = 0; s_target[i] = 0; s_output[i] = 0; s_knobRatio[i] = 0; s_back[i] = false; }
   engineConfigChanged();
   s_lastTick = millis();
 }
 
 void engineSetMode(Mode m, uint32_t timeoutS) {
+  if (m != MODE_MANUAL || s_mode != MODE_MANUAL) for (float& v : s_sent) v = -1;
   s_mode = m;
   s_knob = false;
   timeoutS = min<uint32_t>(timeoutS, 7UL * 86400UL);   // keeps the wrap-safe comparison valid
@@ -68,10 +99,31 @@ void engineSetMode(Mode m, uint32_t timeoutS) {
   if (timeoutS && s_modeEnd == 0) s_modeEnd = 1;       // 0 means "no timeout"
 }
 
+// Clients send the level of every channel. For the synced ones, the one that was moved sets
+// the level of all, so a client that knows nothing about syncing can still move any of them.
+// That is the one furthest from the current level (over 0.5 %, as clients round), but not one
+// that only repeats what was sent before: such a client keeps sending the old level of the
+// channels it did not move.
 void engineSetManual(const float* levels, uint8_t n) {
-  for (uint8_t i = 0; i < MAX_CHANNELS && i < n; i++) s_manual[i] = constrain(levels[i], 0.0f, 100.0f);
+  n = min<uint8_t>(n, MAX_CHANNELS);
+  bool manual = s_mode == MODE_MANUAL;
+  int8_t pick = -1; float most = 0.5f;
+  for (uint8_t i = 0; i < n; i++) {
+    if (!synced(i)) continue;
+    float d = fabsf(levels[i] - (manual ? s_manual[i] : s_base[i]));
+    if (d > most && !(manual && fabsf(levels[i] - s_sent[i]) < 0.05f)) { most = d; pick = i; }
+  }
+  for (uint8_t i = 0; i < n && pick < 0; i++)   // nothing moved: the level they already have
+    if (synced(i) && fabsf(levels[i] - (manual ? s_manual[i] : s_base[i])) <= 0.5f) pick = i;
+  for (uint8_t i = 0; i < n && pick < 0; i++) if (synced(i)) pick = i;
+  for (uint8_t i = 0; i < n; i++) s_manual[i] = constrain(levels[i], 0.0f, 100.0f);
+  if (pick >= 0) {
+    float v = s_manual[pick];
+    for (uint8_t i = 0; i < cfg.numChannels; i++) if (synced(i)) s_manual[i] = v;
+  }
   s_knob = false;
-  if (s_mode != MODE_MANUAL) engineSetMode(MODE_MANUAL, 0);
+  if (!manual) engineSetMode(MODE_MANUAL, 0);
+  for (uint8_t i = 0; i < n; i++) s_sent[i] = levels[i];
 }
 
 // The knob moves all enabled channels together and keeps their ratio, so a
@@ -80,20 +132,36 @@ void engineSetManual(const float* levels, uint8_t n) {
 // It starts from what the light shows right now (the slewed output, with master,
 // acclimation and thermal scaling taken back out), not from where it was heading:
 // otherwise the first click during a slow fade jumps straight to the fade's end.
+// A channel that is switched off, or was just switched on and is still ramping up, counts
+// with the level it is meant to have, so it comes back in step. In Off that level is not
+// known: it comes up with the brightest. Synced channels stay equal.
 void engineKnobTurn(float deltaPct) {
   if (s_mode != MODE_MANUAL || !s_knob) {
-    float seen[MAX_CHANNELS];
+    float seen[MAX_CHANNELS];   // -1 = not known
     float scale = (cfg.master / 100.0f) * s_accl * (s_mode == MODE_OFF ? 1.0f : s_thermal);
-    for (uint8_t i = 0; i < MAX_CHANNELS; i++)
-      seen[i] = scale > 0.01f ? constrain(s_output[i] / scale, 0.0f, 100.0f) : s_base[i];
+    bool anyOn = false;
+    for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
+      bool hidden = cfg.ch[i].off || s_back[i];
+      seen[i] = hidden && s_mode == MODE_OFF ? -1.0f
+              : hidden || scale <= 0.01f ? s_base[i] : constrain(s_output[i] / scale, 0.0f, 100.0f);
+      anyOn |= i < cfg.numChannels && cfg.ch[i].enabled && !cfg.ch[i].off;
+    }
+    int8_t lead = syncLeader();   // or the first synced one that is on
+    for (uint8_t i = 0; i < cfg.numChannels; i++) if (synced(i) && !cfg.ch[i].off && seen[i] >= 0) { lead = i; break; }
+    if (lead >= 0) {
+      float v = seen[lead];
+      for (uint8_t i = 0; i < cfg.numChannels; i++) if (synced(i)) seen[i] = v;
+    }
+    // the brightest one that is on; with all of them switched off, the brightest
     float mx = 0;
-    for (uint8_t i = 0; i < cfg.numChannels; i++) if (cfg.ch[i].enabled) mx = max(mx, seen[i]);
+    for (uint8_t i = 0; i < cfg.numChannels; i++) if (cfg.ch[i].enabled && (!anyOn || !cfg.ch[i].off)) mx = max(mx, seen[i]);
     for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
       bool on = i < cfg.numChannels && cfg.ch[i].enabled;
-      s_knobRatio[i] = !on ? 0.0f : (mx > 0.01f ? seen[i] / mx : 1.0f);
+      s_knobRatio[i] = !on ? 0.0f : (mx > 0.01f && seen[i] >= 0 ? seen[i] / mx : 1.0f);
     }
     s_knobLevel = mx;
   }
+  for (float& v : s_sent) v = -1;
   s_knobLevel = constrain(s_knobLevel + deltaPct, 0.0f, 100.0f);
   for (uint8_t i = 0; i < MAX_CHANNELS; i++) s_manual[i] = constrain(s_knobRatio[i] * s_knobLevel, 0.0f, 100.0f);
   engineSetMode(MODE_MANUAL, (uint32_t)cfg.knobTimeoutMin * 60UL);   // each click restarts the timeout
@@ -179,6 +247,7 @@ void engineLoop() {
   }
 
   bool anyOn = false;
+  int8_t lead = syncLeader();
   for (uint8_t i = 0; i < cfg.numChannels; i++) {
     const ChannelCfg& c = cfg.ch[i];
     float lvl = 0;
@@ -187,7 +256,7 @@ void engineLoop() {
       case MODE_MANUAL: lvl = s_manual[i]; break;
       case MODE_PREVIEW:
       case MODE_AUTO:
-        lvl = (clockOk || s_mode == MODE_PREVIEW) ? scheduleLevelAt(pr.ch[i], minute, pr.smooth) : cfg.fallbackLevel;
+        lvl = (clockOk || s_mode == MODE_PREVIEW) ? scheduleLevelAt(pr.ch[synced(i) ? lead : i], minute, pr.smooth) : cfg.fallbackLevel;
         if (c.effects) lvl *= s_cloud;
         if (cfg.lunarEnabled && c.moon) {
           float moonLvl = cfg.lunarMax * (float)s_moon;
@@ -198,6 +267,7 @@ void engineLoop() {
     s_base[i] = lvl;
     lvl *= (cfg.master / 100.0f) * s_accl;
     if (s_mode != MODE_OFF) lvl *= s_thermal;
+    if (c.off) lvl = 0;   // after s_base, which keeps the level it will come back to
     s_target[i] = constrain(lvl, 0.0f, 100.0f);
 
     // slew limit (bypassed for preview, thermal shutdown and the knob, which must answer
@@ -206,9 +276,11 @@ void engineLoop() {
     bool instant = s_mode == MODE_PREVIEW || s_shutdown || (s_mode == MODE_MANUAL && s_knob);
     if (instant || fabsf(s_target[i] - s_output[i]) <= step) s_output[i] = s_target[i];
     else s_output[i] += (s_target[i] > s_output[i]) ? step : -step;
+    if (c.off) s_back[i] = true;
+    else if (s_output[i] == s_target[i]) s_back[i] = false;
     // A lightning pulse only overrides what is written to the driver: the slewed level
     // stays where it was, so the light drops straight back when the pulse ends.
-    bool flash = s_flash && c.effects && s_mode != MODE_OFF && !s_shutdown;
+    bool flash = s_flash && c.effects && !c.off && s_mode != MODE_OFF && !s_shutdown;
     channelWrite(i, flash ? 100.0f * s_thermal : s_output[i]);   // derating applies to flashes too
     if (c.enabled && (flash || s_output[i] > 0.0f || s_target[i] > 0.0f)) anyOn = true;
   }
@@ -234,6 +306,7 @@ void engineStatusJson(JsonObject o) {
     j["name"] = cfg.ch[i].name; j["enabled"] = cfg.ch[i].enabled;
     j["target"] = s_target[i]; j["output"] = s_output[i]; j["driver"] = channelDriverPct(i);
     j["manual"] = s_manual[i];
+    j["sync"] = cfg.ch[i].sync; j["off"] = cfg.ch[i].off;
     j["base"] = s_base[i];   // level before master / acclimation / thermal, e.g. to seed Manual
   }
 }

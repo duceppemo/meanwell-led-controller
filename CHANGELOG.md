@@ -3,6 +3,33 @@
 The controller firmware and the touch panel firmware have their own version numbers.
 Releases on GitHub carry both.
 
+## Unreleased: controller 0.3.7 · panel 0.3.10
+
+Three drivers on one controller, each on its own channel.
+
+### Controller firmware 0.3.7
+
+- New: an off switch per channel. It turns that driver off in every mode, survives a power cut, and
+  leaves the other channels alone.
+- New: sync. Synced channels share one schedule curve and one manual level, and keep their own
+  minimum, maximum, gamma and effects. Both are on the Dashboard, per channel, with *Sync all*.
+- New: `POST /api/channels`, and `sync` and `off` for each channel in `/api/status`.
+
+### Touch panel 0.3.10
+
+- New: tap a channel's row for its own screen: switch it on or off, sync it, or sync all. It needs
+  controller 0.3.7 or later and more than one enabled channel.
+
+### Hardware
+
+- New, separate from the one-driver files: a [three-channel board](hardware/pcb-3ch/) and an
+  [enclosure with three RJ12 jacks](hardware/enclosure-3ch/). Neither has been made yet. The
+  one-driver board and enclosure are unchanged.
+
+### Tests
+
+- New: `test/engine` runs the real `src/Engine.cpp` on a PC.
+
 ## Controller 0.3.6 · panel 0.3.9 (2026-12-16)
 
 Fixes from a second and a third review, mostly of changes made in 0.3.5.

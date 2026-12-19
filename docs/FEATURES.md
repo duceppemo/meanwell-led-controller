@@ -23,6 +23,8 @@
 - Per-channel **min / max %** so the schedule's 1 % maps to the driver's real minimum
   (about 8 % on XLG, 6 % on HLG-C) while 0 % is still off; a **max cap** to derate a fixture.
 - Per-channel **gamma** for a perceptual dimming curve.
+- Per-channel **off switch**: turns one driver off, in every mode, without touching the others.
+- **Sync**: any channels can share one schedule curve and one manual slider, and be separated again.
 - Global **master** level.
 - **Slew limiting** (max %/s): smooth transitions when switching modes, soft start at boot.
 - Optional **relay output** for a true off with older HLG-xxxH-B drivers (which only dim
@@ -30,7 +32,8 @@
 - Optional **rotary-encoder knob** at the fixture: turn to dim (no slew delay), press to
   return to Auto.
 - **XIAO ESP32-C3 build** for one small controller per driver, with a perfboard layout in
-  HARDWARE.md.
+  HARDWARE.md. A separate [board](../hardware/pcb-3ch/) and
+  [enclosure](../hardware/enclosure-3ch/) run three drivers from one XIAO.
 
 ### Scheduling
 - **Profiles** ("modes", up to 5) such as Seedling / Veg / Bloom, each with one 24 h curve

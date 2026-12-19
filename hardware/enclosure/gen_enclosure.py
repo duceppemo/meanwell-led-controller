@@ -13,8 +13,13 @@ folder as the reference), with these changes:
 Generates STEP (for Fusion 360 or any CAD program) and STL files next to this script, and
 prints a fit check against the PCB's STEP model (hardware/pcb, made by gen_pcb.py) and stand-ins
 for the parts mounted in the walls. Without the PCB model it stops, unless run with --no-board.
-If OpenSCAD is installed, it also renders render_front.png, render_back.png and render_open.png.
+If OpenSCAD is installed, it also renders three views (render_*.png).
 Needs build123d (made with 0.14):  python -m pip install build123d   then   python gen_enclosure.py
+
+With --three-channels it makes the enclosure for the three-channel board (../pcb-3ch) instead, in
+../enclosure-3ch: 100 x 80 mm, with three RJ12 jacks in the right wall, one per driver. The board
+and everything measured from it stay put: the box grows to the right, so the jacks sit beside the
+board, and to the front, so the three fit between the corner screws.
 
 Coordinates, as in v9: origin at the centre of the board, x to the right (the RJ12 wall),
 y to the back (the USB wall), z up from the base's floor (z = 0). Millimetres.
@@ -31,15 +36,23 @@ from build123d import (Align, Axis, Box, Circle, Compound, Cylinder, Plane, Pos,
                        chamfer, export_step, export_stl, extrude, fillet, import_step, offset)
 
 HERE = Path(__file__).resolve().parent
-PCB_STEP = HERE.parent / "pcb" / "meanwell_led_controller.step"
-NAME = "led_controller_enclosure_v10"
+THREE = "--three-channels" in sys.argv[1:]
+if set(sys.argv[1:]) - {"--three-channels", "--no-board"}:   # a mistyped flag must not rebuild the other enclosure
+    sys.exit("usage: gen_enclosure.py [--three-channels] [--no-board]")
+OUT = HERE.parent / "enclosure-3ch" if THREE else HERE
+NAME = "led_controller_enclosure_v10" + ("_3ch" if THREE else "")
+PCB_STEP = (HERE.parent / "pcb-3ch" / "meanwell_led_controller_3ch.step" if THREE
+            else HERE.parent / "pcb" / "meanwell_led_controller.step")
 STAMP = "2026-12-15T00:00:00"     # fixed STEP timestamp, so an unchanged design gives unchanged files
 MIN3 = (Align.CENTER, Align.CENTER, Align.MIN)
 
 # --- outside -----------------------------------------------------------------------------------
-WIDTH = 76.0                      # x
+LEFT_X = -38.0                    # outer face of the left (sensor jack) wall
+WIDTH = 100.0 if THREE else 76.0  # x
+RIGHT_X = LEFT_X + WIDTH          # outer face of the right (RJ12) wall
+MID_X = (LEFT_X + RIGHT_X) / 2
 BACK_Y = 28.0                     # outer face of the back (USB) wall
-DEPTH = 64.0                      # y; v9 was 56
+DEPTH = 80.0 if THREE else 64.0   # y; v9 was 56
 FRONT_Y = BACK_Y - DEPTH          # outer face of the front (knob) wall
 MID_Y = (BACK_Y + FRONT_Y) / 2
 CORNER_R = 4.0                    # outside vertical corners
@@ -58,7 +71,8 @@ PCB_T = Pos(-130, 100, BOSS_TOP)  # board STEP: x = 100 + x_pcb, y = -(80 + y_pc
 BOSS_FLARE_R, BOSS_FLARE_H = 3.0, 1.0
 PILOT_D = 1.8                     # M2 x 4 screws cut their own thread
 MAGNET_D, MAGNET_TOP = 6.2, -1.8  # 6 x 3 mm magnets, glued into recesses under the base
-MAGNETS = [(x, MID_Y + y) for x in (-20.0, 20.0) for y in (-10.0, 10.0)]
+MAGNET_DX, MAGNET_DY = (32.0, 20.0) if THREE else (20.0, 10.0)
+MAGNETS = [(MID_X + x, MID_Y + y) for x in (-MAGNET_DX, MAGNET_DX) for y in (-MAGNET_DY, MAGNET_DY)]
 
 # --- cover ------------------------------------------------------------------------------------
 WALL = 2.0
@@ -76,8 +90,12 @@ PRY_W, PRY_H, PRY_D = 6.0, 2.0, 1.0   # notch at the bottom of the left wall, to
 USB_X, USB_W, USB_H, USB_R = -11.43, 14.0, 8.0, 1.0     # x: the XIAO's centre line
 USB_Z = 18.4                      # centre, 0.2 above the receptacle's (sockets only ever sit higher);
                                   # v9 had 9.5 (XIAO soldered to the board)
-RJ12_Y0, RJ12_Y1, RJ12_Z0, RJ12_Z1 = -19.0, -4.0, 6.5, 26.5    # keystone cutout, right wall
-KNOB_X, KNOB_Z, KNOB_D = 4.5, 17.0, 7.3                         # front wall: M7 bushing; printed
+RJ12_W, RJ12_Z0, RJ12_Z1 = 15.0, 6.5, 26.5                      # keystone cutouts, right wall
+RJ12_PITCH = 21.0
+RJ12_Y = [MID_Y + i * RJ12_PITCH for i in (1, 0, -1)] if THREE else [-11.5]    # their centres
+# body allowed for behind the wall: width, length. Makers' sizes differ; the three-jack box takes larger ones
+RJ12_BODY_W, RJ12_BODY_L = (20.0, 30.0) if THREE else (RJ12_W - 0.1, 26.0)
+KNOB_X, KNOB_Z, KNOB_D = MID_X if THREE else 4.5, 17.0, 7.3     # front wall: M7 bushing; printed
                                                                 # holes come out small, hence 7.3
 JACK_Y, JACK_Z = -12.5, 11.0                                    # left wall: the probe's TRRS jack
 # Panel-mount TRRS jacks this fits, mm. hole: wall cutout; thread_r: through the wall; body_r and
@@ -98,18 +116,18 @@ JACK_D = JACKS[JACK]["hole"]
 # Measured on our module: 14 mm.
 KY_HEADER_X = 14.0
 
-CORNERS = [(sx * (WIDTH / 2 - CORNER_IN), y) for sx in (-1, 1) for y in (BACK_Y - CORNER_IN, FRONT_Y + CORNER_IN)]
-IN_X = WIDTH / 2 - WALL
+CORNERS = [(x, y) for x in (LEFT_X + CORNER_IN, RIGHT_X - CORNER_IN) for y in (BACK_Y - CORNER_IN, FRONT_Y + CORNER_IN)]
+IN_X0, IN_X1 = LEFT_X + WALL, RIGHT_X - WALL
 IN_Y0, IN_Y1 = FRONT_Y + WALL, BACK_Y - WALL
 
 
-def plan(w, y0, y1):
-    """Rectangle w wide from y0 to y1, centred on x = 0, as a face in the XY plane."""
-    return Pos(0, (y0 + y1) / 2) * Rectangle(w, y1 - y0)
+def plan(x0, x1, y0, y1):
+    """Rectangle from x0 to x1 and y0 to y1, as a face in the XY plane."""
+    return Pos((x0 + x1) / 2, (y0 + y1) / 2) * Rectangle(x1 - x0, y1 - y0)
 
 
 def outer_block(z0, z1):
-    b = Pos(0, MID_Y, z0) * Box(WIDTH, DEPTH, z1 - z0, align=MIN3)
+    b = Pos(MID_X, MID_Y, z0) * Box(WIDTH, DEPTH, z1 - z0, align=MIN3)
     return fillet(b.edges().filter_by(Axis.Z), CORNER_R)
 
 
@@ -123,7 +141,7 @@ def make_base():
     plate = outer_block(BASE_Z0, SPLIT_Z)
     plate = chamfer(edges_at_z(plate, BASE_Z0), EDGE_C)
 
-    island2d = plan(2 * (IN_X - FIT), IN_Y0 + FIT, IN_Y1 - FIT)
+    island2d = plan(IN_X0 + FIT, IN_X1 - FIT, IN_Y0 + FIT, IN_Y1 - FIT)
     for c in CORNERS:
         island2d -= Pos(*c) * Circle(SCREW_BOSS_R + FIT)
     island2d = fillet(island2d.vertices(), ISLAND_R)
@@ -152,8 +170,8 @@ def wall_hole(face, plane_pt, d=None, w=None, h=None, r=0.0, c=EDGE_C):
     face: 'L', 'R', 'F', 'B'. plane_pt: (u, z), u = position along the wall. Each plane's
     local y is world +z, so a profile keeps its way up."""
     u, z = plane_pt
-    pl = {"L": Plane(origin=(-WIDTH / 2, u, z), x_dir=(0, 1, 0), z_dir=(1, 0, 0)),
-          "R": Plane(origin=(WIDTH / 2, u, z), x_dir=(0, -1, 0), z_dir=(-1, 0, 0)),
+    pl = {"L": Plane(origin=(LEFT_X, u, z), x_dir=(0, 1, 0), z_dir=(1, 0, 0)),
+          "R": Plane(origin=(RIGHT_X, u, z), x_dir=(0, -1, 0), z_dir=(-1, 0, 0)),
           "F": Plane(origin=(u, FRONT_Y, z), x_dir=(-1, 0, 0), z_dir=(0, 1, 0)),
           "B": Plane(origin=(u, BACK_Y, z), x_dir=(1, 0, 0), z_dir=(0, -1, 0))}[face]
     prof = Circle(d / 2) if d else (RectangleRounded(w, h, r) if r else Rectangle(w, h))
@@ -168,7 +186,7 @@ def make_cover():
     cover = outer_block(SPLIT_Z, TOP_Z)
     cover = chamfer(edges_at_z(cover, TOP_Z), EDGE_C)
 
-    cav2d = plan(2 * IN_X, IN_Y0, IN_Y1)
+    cav2d = plan(IN_X0, IN_X1, IN_Y0, IN_Y1)
     for c in CORNERS:
         cav2d -= Pos(*c) * Circle(SCREW_BOSS_R)
     cav2d = fillet(cav2d.vertices(), SCREW_BOSS_FILLET)
@@ -183,12 +201,13 @@ def make_cover():
         cover -= Pos(x, y, INSERT_TOP) * Cylinder(SCREW_CLEAR_D / 2, TOP_Z - WALL - INSERT_TOP, align=MIN3)
 
     cover -= wall_hole("B", (USB_X, USB_Z), w=USB_W, h=USB_H, r=USB_R)
-    cover -= wall_hole("R", ((RJ12_Y0 + RJ12_Y1) / 2, (RJ12_Z0 + RJ12_Z1) / 2),
-                       w=RJ12_Y1 - RJ12_Y0, h=RJ12_Z1 - RJ12_Z0, c=0)     # keystone snaps in: no chamfer
+    for y in RJ12_Y:
+        cover -= wall_hole("R", (y, (RJ12_Z0 + RJ12_Z1) / 2),
+                           w=RJ12_W, h=RJ12_Z1 - RJ12_Z0, c=0)     # keystone snaps in: no chamfer
     cover -= wall_hole("F", (KNOB_X, KNOB_Z), d=KNOB_D)
     # no chamfer: the jack's 11.5 mm flange seats on the outside face round a 9.6 mm hole
     cover -= wall_hole("L", (JACK_Y, JACK_Z), d=JACK_D, c=0)
-    cover -= Pos(-WIDTH / 2, MID_Y, SPLIT_Z) * Box(2 * PRY_D, PRY_W, PRY_H, align=MIN3)
+    cover -= Pos(LEFT_X, MID_Y, SPLIT_Z) * Box(2 * PRY_D, PRY_W, PRY_H, align=MIN3)
 
     cover.label = "cover"
     return cover
@@ -213,7 +232,7 @@ def standins():
     # TRRS jack (JACKS[JACK]): body inside the wall with the nut and lock washer on it, its solder
     # tabs and wires behind it (9 x 9 mm), the thread through the wall and the flange outside
     j = JACKS[JACK]
-    ix, ox = -IN_X, -WIDTH / 2
+    ix, ox = IN_X0, LEFT_X
     jack = Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["body_r"], j["body_l"], align=MIN3)
     jack += Pos(ix, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["washer_r"], 0.6, align=MIN3)
     jack += Pos(ix + 0.6, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["nut_r"], j["nut_t"], align=MIN3)
@@ -222,10 +241,14 @@ def standins():
     jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, 90, 0) * Cylinder(j["thread_r"], WALL, align=MIN3)
     jack += Pos(ox, JACK_Y, JACK_Z) * Rot(0, -90, 0) * Cylinder(j["flange_r"], j["flange_t"], align=MIN3)
     s["TRRS jack"] = jack
-    # RJ12 keystone: body behind the right wall, up to 26 mm deep, and its face in the opening
-    # (0.05 mm under the opening each side)
-    s["RJ12 keystone"] = Pos(WIDTH / 2, (RJ12_Y0 + RJ12_Y1) / 2, (RJ12_Z0 + RJ12_Z1) / 2) * Box(
-        26.0 + WALL, RJ12_Y1 - RJ12_Y0 - 0.1, RJ12_Z1 - RJ12_Z0 - 0.1, align=(Align.MAX, Align.CENTER, Align.CENTER))
+    # RJ12 keystones: body behind the right wall, and its face in the opening (0.05 mm under the
+    # opening each side)
+    for i, y in enumerate(RJ12_Y, 1):
+        rj = Pos(RIGHT_X, y, (RJ12_Z0 + RJ12_Z1) / 2) * Box(
+            WALL, RJ12_W - 0.1, RJ12_Z1 - RJ12_Z0 - 0.1, align=(Align.MAX, Align.CENTER, Align.CENTER))
+        rj += Pos(IN_X1, y, (RJ12_Z0 + RJ12_Z1) / 2) * Box(
+            RJ12_BODY_L, RJ12_BODY_W, RJ12_Z1 - RJ12_Z0 - 0.1, align=(Align.MAX, Align.CENTER, Align.CENTER))
+        s[f"RJ12 keystone {i}" if THREE else "RJ12 keystone"] = rj
     # KY-040: encoder body against the front wall, M7 bushing through it, module board behind
     # (31 x 19, shaft 9 mm from its right end), solder side, right-angle header on the left end
     # with a cable socket
@@ -250,7 +273,7 @@ def fit_check(base, cover, board=True):
         parts[f"PCB {i}: {c.label}"] = PCB_T * c
     if board and not pcb:
         bad += 1
-        print(f"fit check: no PCB model at {PCB_STEP} (run hardware/pcb/gen_pcb.py, or pass --no-board)")
+        print(f"fit check: no PCB model at {PCB_STEP} (run hardware/pcb/gen_pcb.py{' --three-channels' if THREE else ''}, or pass --no-board)")
     shell = [("base", base), ("cover", cover)]
     print("fit check (clearance to the enclosure, mm):")
     for name, p in parts.items():
@@ -290,7 +313,8 @@ PCB_COLOURS = [("PCB", "#1f7a3a"), ("TerminalBlock", "#2da44e"), ("R_Axial", "#e
 
 def render(base, cover, board=True):
     """Three PNG views through OpenSCAD: the closed enclosure from the front-left and from the
-    back-right, and the base with the board on it, without the cover."""
+    back-right, and the base with the board on it, without the cover (for three channels,
+    with the stand-ins for the jacks too)."""
     if not OPENSCAD:
         print("renders skipped: OpenSCAD not found")
         return
@@ -308,14 +332,20 @@ def render(base, cover, board=True):
             export_stl(Pos(-11.43, 6.35, BOARD_TOP + 11.0) * Box(17.8, 21.0, 1.0, align=MIN3), t / "xiao.stl")
             export_stl(Pos(-11.43, 15.85, BOARD_TOP + 12.0) * Box(9.0, 7.5, 3.2, align=MIN3), t / "usbc.stl")
             parts += ['color("#24292f") import("xiao.stl");', 'color("#c9d1d9") import("usbc.stl");']
+        if THREE:
+            for i, p in enumerate(p for n, p in standins().items() if n.startswith("RJ12")):
+                export_stl(p, t / f"jack{i}.stl")
+                parts.append(f'color("#f0ede4") import("jack{i}.stl");')
         shell = 'color("#d0d7de") import("cover.stl"); color("#8c959f") import("base.stl");'
         opened = 'color("#8c959f") import("base.stl");' + "".join(parts)
-        views = {"render_front.png": (shell, "0,-4,12,62,0,325,230"),
-                 "render_back.png": (shell, "0,-4,12,62,0,145,230"),
-                 "render_open.png": (opened, "0,-6,4,48,0,335,200")}
+        cx, cy = f"{MID_X:g}", f"{MID_Y:g}"
+        far = 290 if THREE else 230
+        views = {"render_front.png": (shell, f"{cx},{cy},12,62,0,325,{far}"),
+                 "render_back.png": (shell, f"{cx},{cy},12,62,0,145,{far}"),
+                 "render_open.png": (opened, f"{cx},{MID_Y - 2:g},4,48,0,335,{far - 30}")}
         for name, (scad, cam) in views.items():
             (t / "v.scad").write_text(scad, encoding="utf-8")
-            subprocess.run([OPENSCAD, "-o", str(HERE / name), "--imgsize=1600,1200", f"--camera={cam}",
+            subprocess.run([OPENSCAD, "-o", str(OUT / name), "--imgsize=1600,1200", f"--camera={cam}",
                             "--projection=perspective", "--colorscheme=Tomorrow", str(t / "v.scad")],
                            check=True, capture_output=True)
             print("rendered", name)
@@ -330,16 +360,17 @@ def main():
     if bad:
         print("nothing written: fix the collisions first")
         return bad
-    export_step(Compound(label=NAME, children=[copy.copy(base), copy.copy(cover)]), HERE / f"{NAME}.step", timestamp=STAMP)
-    export_step(base, HERE / f"{NAME}_base.step", timestamp=STAMP)
-    export_step(cover, HERE / f"{NAME}_cover.step", timestamp=STAMP)
-    export_stl(Pos(0, 0, -BASE_Z0) * base, HERE / f"{NAME}_base.stl")              # on z = 0 for the slicer
-    export_stl(Pos(0, 0, TOP_Z) * Rot(180, 0, 0) * cover, HERE / f"{NAME}_cover.stl")   # printed top down
+    OUT.mkdir(exist_ok=True)
+    export_step(Compound(label=NAME, children=[copy.copy(base), copy.copy(cover)]), OUT / f"{NAME}.step", timestamp=STAMP)
+    export_step(base, OUT / f"{NAME}_base.step", timestamp=STAMP)
+    export_step(cover, OUT / f"{NAME}_cover.step", timestamp=STAMP)
+    export_stl(Pos(0, 0, -BASE_Z0) * base, OUT / f"{NAME}_base.stl")              # on z = 0 for the slicer
+    export_stl(Pos(0, 0, TOP_Z) * Rot(180, 0, 0) * cover, OUT / f"{NAME}_cover.stl")   # printed top down
     if board:
         pcb = PCB_T * import_step(PCB_STEP)
         pcb.label = "controller PCB"
         export_step(Compound(label=f"{NAME}_assembly", children=[copy.copy(base), copy.copy(cover), pcb]),
-                    HERE / f"{NAME}_assembly.step", timestamp=STAMP)
+                    OUT / f"{NAME}_assembly.step", timestamp=STAMP)
     render(base, cover, board)
     return bad
 

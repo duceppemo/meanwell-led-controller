@@ -7,7 +7,7 @@
 static const int MAX_CTRL = 8;
 static const int MAX_CH = 8;
 
-struct ChanState { char name[16]; bool enabled; float output, target, manual, base; };
+struct ChanState { char name[16]; bool enabled, off, sync; float output, target, manual, base; };
 
 struct CtrlStatus {
   bool valid;
@@ -24,6 +24,7 @@ struct CtrlStatus {
   float master;
   int32_t timeoutS;
   bool shutdown; float thermal;
+  bool switches;       // channels can be switched off and synced one by one (controller 0.3.7)
   uint8_t nch; ChanState ch[MAX_CH];
 };
 
@@ -69,6 +70,9 @@ void netSetMode(uint16_t id, const char* mode, uint32_t timeoutS = 0);
 // before the command is sent.
 void netSetManual(uint16_t id, const float* levels, int n);
 void netSetMaster(uint16_t id, float pct);
+// Switch one channel off or on, tie it to the other synced ones, or sync / unsync them all.
+void netSetChannelOff(uint16_t id, int ch, bool off);
+void netSetChannelSync(uint16_t id, int ch, bool sync);   // ch -1 = every channel
 // The last command that could not be delivered ("Command failed", "Manual not sent", ...):
 // copies its message and the id of the controller it was for, and returns a number that
 // changes with each new one (0 = none yet).

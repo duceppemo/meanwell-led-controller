@@ -331,6 +331,29 @@ void webBegin() {
   hMode->setMethod(HTTP_POST);
   server.addHandler(hMode);
 
+  // Switch channels on or off one by one, and tie them together. Saved, so a channel that
+  // was switched off stays off after a power cut. All or nothing: a bad entry changes none.
+  auto* hChan = new AsyncCallbackJsonWebHandler("/api/channels", [](AsyncWebServerRequest* r, JsonVariant& json) {
+    JsonArrayConst list = json["channels"];
+    if (list.isNull() || list.size() == 0) return sendErr(r, 400, "channels array expected");
+    for (JsonObjectConst c : list) {
+      int i = c["index"] | -1;
+      if (i < 0 || i >= cfg.numChannels) return sendErr(r, 400, "bad channel index");
+      if (!c["off"].isNull() && !c["off"].is<bool>()) return sendErr(r, 400, "off must be true or false");
+      if (!c["sync"].isNull() && !c["sync"].is<bool>()) return sendErr(r, 400, "sync must be true or false");
+    }
+    for (JsonObjectConst c : list) {
+      ChannelCfg& ch = cfg.ch[c["index"].as<int>()];
+      ch.off = c["off"] | ch.off;
+      ch.sync = c["sync"] | ch.sync;
+    }
+    engineChannelsChanged();
+    queue(ACT_SAVE_CONFIG);
+    sendOk(r);
+  });
+  hChan->setMethod(HTTP_POST);
+  server.addHandler(hChan);
+
   auto* hMaster = new AsyncCallbackJsonWebHandler("/api/master", [](AsyncWebServerRequest* r, JsonVariant& json) {
     cfg.master = constrain((float)(json["master"] | cfg.master), 0.0f, 100.0f);
     queue(ACT_SAVE_CONFIG);

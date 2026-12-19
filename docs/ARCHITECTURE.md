@@ -64,11 +64,13 @@ runs every 50 ms:
 
 ```
 for each channel:
-  level = schedule(active profile, minute of day)      # or manual / off / preview
+  level = schedule(active profile, minute of day)      # or manual / off / preview; a synced
+                                                        # channel uses the first synced one's curve
+  level = 0 if the channel is switched off              # stays off in every mode
   level *= cloud factor                                 # if channel.effects
   level  = max(level, lunarMax * moon illumination)     # if lunar enabled and channel.moon
   level *= master/100 * acclimation * thermal
-  level  = 100 * thermal if lightning flash              # if channel.effects
+  level  = 100 * thermal if lightning flash              # if channel.effects and not switched off
   output moves toward level at most slew %/s            # jumps at once for the knob,
                                                         # lightning, preview, shutdown
   channelWrite(output)  ->  min/max/gamma -> LEDC duty (inverted if configured)
@@ -85,7 +87,7 @@ relay = any output > 0 (off after delay)
 | Config | `src/Config.*` | `Config` struct, defaults, JSON in/out, NVS storage and the one-time move from LittleFS, `deviceId()` (last 4 hex digits of the MAC, used for the default AP name and hostname). Passwords are masked in the API unless `includeSecrets`. |
 | Schedule | `src/Schedule.*` | `Profiles` (up to 5), per-channel sorted `(minute, level)` points, `scheduleLevelAt()` with linear or cosine interpolation and midnight wrap. |
 | Effects | `src/Effects.*` | Moon phase from a known new-moon epoch; `CloudSim` random smooth dips; `LightningSim` random pulse groups. Pure functions / small state machines, no hardware. |
-| Engine | `src/Engine.*` | Mode state machine (auto, manual, off, preview, timed return to auto), combines all inputs, slew limiter, thermal latch, relay, status JSON. |
+| Engine | `src/Engine.*` | Mode state machine (auto, manual, off, preview, timed return to auto), combines all inputs, slew limiter, thermal latch, relay, status JSON. Also keeps synced channels on one manual level and one curve, and switched-off channels at 0 (tested in `test/engine`). |
 | Channels | `src/Channels.*` | LEDC attach/detach, logical % → driver % mapping, inversion, parking of unused pins. |
 | TimeKeeper | `src/TimeKeeper.*` | SNTP with TZ, epoch persisted to NVS every 5 min, manual set from browser, synced / approximate / unknown flags. |
 | Sensors | `src/Sensors.*` | SHT31-D on I2C (0x44 or 0x45, read every 10 s), non-blocking DS18B20 polling, and externally posted temperature and humidity with a 10 min staleness window. The reported temperature is the SHT31-D's, else the DS18B20's, else the posted one; thermal protection uses the hottest valid, fresh reading of the three. A posted temperature outside −50…125 °C is refused (`/api/sensors` answers 400). A lone DS18B20 reading of exactly 85 °C (its power-on value) is ignored until the next reading confirms it, unless the previous reading was already 80 °C or more: a real climb through 85 °C is taken at once. |

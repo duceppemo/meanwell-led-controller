@@ -104,12 +104,14 @@ function formValid(root) {
 }
 // Body for POST /api/config. Leaves out values other controls own, so saving a form never
 // rolls them back to what they were when the page loaded: Wi-Fi network and password (set
-// with Connect), master level (dashboard slider) and the acclimation start (Start now).
+// with Connect), master level (dashboard slider), the acclimation start (Start now) and the
+// channels' Sync and On / Off switches (dashboard).
 function configBody() {
   const b = JSON.parse(JSON.stringify(cfg));
   delete b.master;
   if (b.wifi) { delete b.wifi.ssid; delete b.wifi.pass; }
   if (b.acclimation) delete b.acclimation.startEpoch;
+  (b.channels || []).forEach(c => { delete c.sync; delete c.off; });
   return b;
 }
 function readForm(root, obj) {
@@ -122,6 +124,14 @@ function readForm(root, obj) {
     setPath(obj, el.dataset.k, v);
   });
 }
+
+// Synced channels act as one: the first of them (the leader) gives the schedule for all.
+// isSynced / syncLeader take the channel list of /api/config or of /api/status.
+const isSynced = c => !!(c && c.enabled && c.sync);
+function syncLeader(chs) { return chs.findIndex(isSynced); }
+// the channel whose curve channel i follows
+function curveOf(chs, i) { return isSynced(chs[i]) ? syncLeader(chs) : i; }
+const liveCh = () => cfg.channels.slice(0, cfg.numChannels);
 
 /* ---------------- tabs ---------------- */
 $$('nav button').forEach(b => b.onclick = () => {
@@ -148,19 +158,37 @@ function renderStatus() {
   const list = $('#chList');
   if (list.children.length !== e.channels.length) {
     list.innerHTML = e.channels.map((c, i) => `<div class="ch">
-      <div class="row"><span class="dot" style="background:${COLORS[i]}"></span><b class="nm"></b><span class="pct"></span></div>
+      <div class="row"><span class="dot" style="background:${COLORS[i]}"></span><b class="nm"></b>
+        <button type="button" class="tgl syn" data-i="${i}">Sync</button><button type="button" class="tgl onoff" data-i="${i}"></button>
+        <span class="pct"></span></div>
       <div class="bar"><div class="fill" style="background:${COLORS[i]}"></div><div class="tgt"></div></div>
       <input type="range" min="0" max="100" step="1" class="man" data-i="${i}" aria-label="Manual level, ${esc(c.name)}">
       <div class="sub muted small"></div></div>`).join('');
-    list.querySelectorAll('.man').forEach(r => r.oninput = sendManual);
+    list.querySelectorAll('.man').forEach(r => r.oninput = () => moveManual(r));
+    list.querySelectorAll('.syn').forEach(b => b.onclick = () => setChannels([{ index: +b.dataset.i, sync: !st.engine.channels[b.dataset.i].sync }]));
+    list.querySelectorAll('.onoff').forEach(b => b.onclick = () => setChannels([{ index: +b.dataset.i, off: !st.engine.channels[b.dataset.i].off }]));
   }
+  // one channel has nothing to sync with, and Off does the same; a channel that was left
+  // switched off always shows its button, or it could not be switched on again
+  const used = e.channels.filter(c => c.enabled).length, allSync = e.channels.every(c => !c.enabled || c.sync);
+  $('#btnSyncAll').style.display = used > 1 ? '' : 'none';
+  $('#btnSyncAll').textContent = allSync ? 'Unsync all' : 'Sync all';
+  takeSwitches(e.channels);
   e.channels.forEach((c, i) => {
     const d = list.children[i];
     d.querySelector('.nm').textContent = c.name;
-    d.querySelector('.pct').textContent = fmt(c.output) + ' %';
+    d.querySelector('.pct').textContent = c.off && c.output < 0.5 ? 'off' : fmt(c.output) + ' %';
+    const syn = d.querySelector('.syn'), oo = d.querySelector('.onoff');
+    syn.style.display = c.enabled && used > 1 ? '' : 'none';
+    syn.classList.toggle('on', !!c.sync); syn.setAttribute('aria-pressed', !!c.sync);
+    syn.setAttribute('aria-label', 'Sync ' + c.name + ' with the other synced channels');
+    oo.style.display = c.enabled && (used > 1 || c.off) ? '' : 'none';
+    oo.textContent = c.off ? 'Off' : 'On';
+    oo.classList.toggle('on', !c.off); oo.setAttribute('aria-pressed', !c.off);
+    oo.setAttribute('aria-label', c.name + ' on');
     d.querySelector('.fill').style.width = c.output + '%';
     d.querySelector('.tgt').style.left = c.target + '%';
-    d.querySelector('.sub').textContent = 'driver ' + fmt(c.driver, 1) + ' %' + (c.enabled ? '' : ' · disabled');
+    d.querySelector('.sub').textContent = 'driver ' + fmt(c.driver, 1) + ' %' + (c.enabled ? '' : ' · disabled') + (c.enabled && c.off ? ' · switched off' : '');
     const r = d.querySelector('.man');
     r.style.display = e.mode === 'manual' ? '' : 'none';
     if (document.activeElement !== r) r.value = c.manual;
@@ -179,9 +207,32 @@ function renderStatus() {
   if ($('#tab-sched').classList.contains('active')) drawGraph();
   if ($('#tab-sys').classList.contains('active')) renderSys();
 }
-function sendManual() {
+// Sync and On / Off belong to the dashboard, here and on the panel: take them over from the
+// status, so the schedule tab follows a change made somewhere else.
+function takeSwitches(chs) {
+  if (!cfg) return;
+  let changed = false;
+  chs.forEach((c, i) => {
+    const k = cfg.channels[i]; if (!k) return;
+    if (!!k.sync !== !!c.sync) { k.sync = !!c.sync; changed = true; }
+    k.off = !!c.off;
+  });
+  if (changed && prof) renderSched();
+}
+function setChannels(channels) { return api('channels', { channels }).then(poll).catch(fail); }
+$('#btnSyncAll').onclick = () => {
+  const chs = st.engine.channels, on = !chs.every(c => !c.enabled || c.sync);
+  // a disabled channel is not marked: enabled later, it would take over the group
+  setChannels(chs.map((c, index) => ({ index, sync: on && c.enabled })));
+};
+// a synced slider takes the other synced ones with it
+function moveManual(r) {
+  const chs = st.engine.channels, v = r.value;
+  const move = () => { if (isSynced(chs[r.dataset.i])) $$('#chList .man').forEach(o => { if (isSynced(chs[o.dataset.i])) o.value = v; }); };
+  move();
   clearTimeout(manualTimer);
   manualTimer = setTimeout(() => {
+    move();   // a status that came in since may have put the others back
     const levels = $$('#chList .man').map(r => Number(r.value));
     api('mode', { mode: 'manual', levels }).catch(fail);
   }, 120);
@@ -227,6 +278,7 @@ function renderSched() {
   prof.profiles.forEach(ensureProfileShape);
   if (selProf >= prof.profiles.length) selProf = 0;
   if (selCh >= cfg.numChannels) selCh = 0;
+  selCh = curveOf(liveCh(), selCh);
   const sel = $('#profSel');
   sel.innerHTML = prof.profiles.map((p, i) => `<option value="${i}">${esc(p.name)}${i === prof.active ? ' ★' : ''}</option>`).join('');
   sel.value = selProf;
@@ -235,8 +287,11 @@ function renderSched() {
   $('#btnActive').disabled = selProf === prof.active;
   $('#btnAddProf').disabled = prof.profiles.length >= cfg.maxProfiles;
   $('#btnDelProf').disabled = prof.profiles.length <= 1;
-  $('#chTabs').innerHTML = cfg.channels.slice(0, cfg.numChannels).map((c, i) =>
-    `<button type="button" data-i="${i}" class="${i === selCh ? 'active' : ''}" style="color:${COLORS[i]}">${esc(c.name)}</button>`).join('');
+  // synced channels share one tab, the leader's
+  const chs = liveCh(), group = chs.filter(isSynced);
+  $('#chTabs').innerHTML = chs.map((c, i) => curveOf(chs, i) !== i ? '' :
+    `<button type="button" data-i="${i}" class="${i === selCh ? 'active' : ''}" style="color:${COLORS[i]}">${esc(isSynced(c) ? group.map(x => x.name).join(' + ') : c.name)}</button>`).join('');
+  $('#syncInfo').textContent = group.length > 1 ? group.map(c => c.name).join(', ') + ' are synced: one curve for all of them.' : '';
   $$('#chTabs button').forEach(b => b.onclick = () => { selCh = Number(b.dataset.i); renderSched(); });
   const tb = $('#points tbody');
   tb.innerHTML = p.channels[selCh].map((pt, i) => `<tr>
@@ -268,7 +323,7 @@ function drawGraph() {
   for (let l = 0; l <= 100; l += 25) { g.beginPath(); g.moveTo(L, Y(l)); g.lineTo(L + w, Y(l)); g.stroke(); g.textAlign = 'right'; g.fillText(l, L - 5, Y(l) + 4); }
   const p = curP();
   for (let c = 0; c < cfg.numChannels; c++) {
-    if (!cfg.channels[c].enabled) continue;
+    if (!cfg.channels[c].enabled || curveOf(liveCh(), c) !== c) continue;
     const pts = p.channels[c]; if (!pts.length) continue;
     g.strokeStyle = COLORS[c]; g.lineWidth = c === selCh ? 2.5 : 1.2; g.globalAlpha = c === selCh ? 1 : 0.55;
     g.beginPath();
@@ -311,7 +366,21 @@ $('#btnDelProf').onclick = () => {
   else if (prof.active > selProf) prof.active--;
   selProf = Math.min(selProf, prof.profiles.length - 1); renderSched();
 };
+// Synced channels follow the leader's curve, so an edited curve is stored for all of them:
+// a channel that leaves the group later carries on with the same curve. Profiles whose curve
+// was not edited while synced keep each channel's own.
+let loadedCurves = new Map();   // profile object -> its curves as loaded, as JSON
+function shareCurves(profiles, chs, loaded) {
+  const lead = syncLeader(chs);
+  if (lead < 0) return;
+  for (const p of profiles) {
+    const was = loaded.get(p);
+    if (was && JSON.stringify(JSON.parse(was)[lead]) === JSON.stringify(p.channels[lead])) continue;
+    chs.forEach((c, i) => { if (i !== lead && isSynced(c)) p.channels[i] = p.channels[lead].map(pt => [...pt]); });
+  }
+}
 async function saveProfiles(msg) {
+  shareCurves(prof.profiles, liveCh(), loadedCurves);
   try { await api('profiles', prof); toast(msg || 'Schedules saved'); await loadProfiles(); poll(); } catch (e) { fail(e); }
 }
 $('#btnSaveProf').onclick = () => saveProfiles();
@@ -542,7 +611,12 @@ async function loadConfig(which) {
   if (which !== 'fx') renderSet();
   if (prof) renderSched();
 }
-async function loadProfiles() { prof = await api('profiles'); if (cfg) renderSched(); }
+async function loadProfiles() {
+  prof = await api('profiles');
+  if (cfg) prof.profiles.forEach(ensureProfileShape);
+  loadedCurves = new Map(prof.profiles.map(p => [p, JSON.stringify(p.channels)]));
+  if (cfg) renderSched();
+}
 let pollTimer = null, failures = 0, bootWarned = false;
 async function poll() {
   clearTimeout(pollTimer);

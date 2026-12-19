@@ -34,7 +34,8 @@ static void (*s_otaProgress)(unsigned, unsigned) = nullptr;
 static void (*s_otaError)() = nullptr;
 
 // Pending commands: one slot per controller, so a command for one controller is never
-// replaced by one for another. Within a slot the newest mode and master replace older ones.
+// replaced by one for another. Within a slot the newest mode and master replace older ones,
+// and so does the newest off / sync of each channel.
 struct Pend {
   uint16_t id = 0;
   bool mode = false, manual = false, master = false;
@@ -43,7 +44,11 @@ struct Pend {
   float levels[MAX_CH] = {};
   uint8_t n = 0;
   float masterPct = 0;
+  // one bit per channel: which off / sync flags to send, and their values
+  uint8_t offMask = 0, offVal = 0, syncMask = 0, syncVal = 0;
   uint32_t at = 0;                    // when the newest command was queued
+  bool chans() const { return offMask || syncMask; }
+  bool any() const { return mode || master || chans(); }
 };
 static const int MAX_PEND = 4;
 static Pend s_pend[MAX_PEND];
@@ -152,7 +157,7 @@ static int mergeEntry(int keep, int drop) {
   if (!k.st.mac[0] && d.st.mac[0]) strlcpy(k.st.mac, d.st.mac, sizeof(k.st.mac));
   Pend* pd = nullptr; Pend* pk = nullptr;
   for (auto& p : s_pend) {
-    if (!p.mode && !p.master) continue;
+    if (!p.any()) continue;
     if (p.id == d.id) pd = &p; else if (p.id == k.id) pk = &p;
   }
   if (pd && !pk) pd->id = k.id;
@@ -163,6 +168,13 @@ static int mergeEntry(int keep, int drop) {
       pk->timeoutS = pd->timeoutS; memcpy(pk->levels, pd->levels, sizeof(pk->levels)); pk->n = pd->n;
     }
     if (pd->master && (!pk->master || newer)) { pk->master = true; pk->masterPct = pd->masterPct; }
+    // per channel: the newer entry's flag wins where both have one
+    auto take = [newer](uint8_t& mk, uint8_t& vk, uint8_t md, uint8_t vd) {
+      uint8_t from = newer ? md : (uint8_t)(md & ~mk);
+      vk = (vk & ~from) | (vd & from); mk |= from;
+    };
+    take(pk->offMask, pk->offVal, pd->offMask, pd->offVal);
+    take(pk->syncMask, pk->syncVal, pd->syncMask, pd->syncVal);
     if (newer) pk->at = pd->at;
   }
   uint16_t keepId = k.id;
@@ -317,6 +329,7 @@ static int parseStatus(const String& body, CtrlStatus& st) {
   e["shutdown"] = true; e["thermal"] = true;
   JsonObject c = e["channels"][0].to<JsonObject>();
   c["name"] = true; c["enabled"] = true; c["output"] = true; c["target"] = true; c["manual"] = true; c["base"] = true;
+  c["off"] = true; c["sync"] = true;
 
   JsonDocument d;
   DeserializationError err = deserializeJson(d, body, DeserializationOption::Filter(filter));
@@ -352,9 +365,24 @@ static int parseStatus(const String& body, CtrlStatus& st) {
     s.enabled = ch["enabled"] | false;
     s.output = ch["output"] | 0.0f; s.target = ch["target"] | 0.0f;
     s.manual = ch["manual"] | 0.0f;
+    s.off = ch["off"] | false; s.sync = ch["sync"] | false;
+    if (ch["off"].is<bool>()) st.switches = true;
     s.base = ch["base"].is<float>() ? ch["base"].as<float>() : (scale > 0.01f ? min(100.0f, s.output / scale) : s.output);
   }
   return 1;
+}
+
+// Off / sync flags still waiting to be sent: show them as set, so a tap shows at once and a
+// second tap undoes the first instead of repeating it.
+static void overlayPending(Controller& c) {
+  for (const auto& p : s_pend) {
+    if (p.id != c.id || !p.chans()) continue;
+    for (int i = 0; i < c.st.nch; i++) {
+      uint8_t b = 1 << i;
+      if (p.offMask & b) c.st.ch[i].off = p.offVal & b;
+      if (p.syncMask & b) c.st.ch[i].sync = p.syncVal & b;
+    }
+  }
 }
 
 // Poll one address. 1 = answered as a controller, 0 = answered but is not one,
@@ -419,6 +447,7 @@ static int poll(IPAddress ip, bool allowAdd) {
   if (ok) {
     if (!st.mac[0]) strlcpy(st.mac, c.st.mac, sizeof(st.mac));   // a status without one keeps the learnt MAC
     c.st = st; c.online = true; c.failures = 0; c.lastOkMs = millis();
+    overlayPending(c);
   }
   else if (c.failures < 255 && ++c.failures >= 2) c.online = false;
   ctrlLabel(c, after, sizeof(after));
@@ -431,7 +460,7 @@ static int poll(IPAddress ip, bool allowAdd) {
 static Pend* pendFor(uint16_t id) {   // lock held
   Pend* freeSlot = nullptr; Pend* oldest = nullptr;
   for (auto& p : s_pend) {
-    bool busy = p.mode || p.master;
+    bool busy = p.any();
     if (busy && p.id == id) { p.at = millis(); return &p; }
     if (!busy && !freeSlot) freeSlot = &p;
     if (busy && (!oldest || (int32_t)(p.at - oldest->at) < 0)) oldest = &p;
@@ -453,6 +482,20 @@ static void modeBody(const Pend& p, uint32_t timeoutS, char* body, size_t n) {
   else snprintf(body, n, "{\"mode\":\"%s\"}", p.modeName);
 }
 
+static void chansBody(const Pend& p, char* body, size_t n) {
+  int k = snprintf(body, n, "{\"channels\":[");
+  bool first = true;
+  for (int i = 0; i < MAX_CH && k < (int)n - 48; i++) {
+    uint8_t b = 1 << i;
+    if (!((p.offMask | p.syncMask) & b)) continue;
+    k += snprintf(body + k, n - k, "%s{\"index\":%d", first ? "" : ",", i); first = false;
+    if (p.offMask & b) k += snprintf(body + k, n - k, ",\"off\":%s", p.offVal & b ? "true" : "false");
+    if (p.syncMask & b) k += snprintf(body + k, n - k, ",\"sync\":%s", p.syncVal & b ? "true" : "false");
+    k += snprintf(body + k, n - k, "}");
+  }
+  snprintf(body + k, n - k, "]}");
+}
+
 // Send one pending command. Manual waits until the controller's knob timeout is known, so
 // it is never sent as "stay in Manual" by mistake; after 8 s without it the command is dropped.
 // A controller not heard from for 2 s is polled first, so a command never reaches another
@@ -460,13 +503,13 @@ static void modeBody(const Pend& p, uint32_t timeoutS, char* body, size_t n) {
 static bool sendPending() {
   bool checked = false, cfgTried = false;   // each at most once per call
   for (int attempt = 0; attempt < 3; attempt++) {
-    char body[240]; const char* path = nullptr; IPAddress ip; uint16_t cfgId = 0, checkId = 0, sentId = 0;
+    char body[400]; const char* path = nullptr; IPAddress ip; uint16_t cfgId = 0, checkId = 0, sentId = 0;
     {
       Guard g;
       int k = -1;
       for (int t = 0; t < MAX_PEND; t++) {
         int j = (s_pendNext + t) % MAX_PEND;
-        if (s_pend[j].mode || s_pend[j].master) { k = j; break; }
+        if (s_pend[j].any()) { k = j; break; }
       }
       if (k < 0) return false;
       Pend& p = s_pend[k];
@@ -478,11 +521,14 @@ static bool sendPending() {
       ip = c.ip; sentId = p.id;
       if (!checked && millis() - c.lastOkMs > 2000) checkId = p.id;
       else if (!c.online) { p = Pend(); netError(sentId, "Not sent: offline"); return true; }
-      else if (p.mode && p.manual && !c.cfgOk) {
+      else if (p.chans()) {   // before the levels: those were chosen with the new sync flags in view
+        chansBody(p, body, sizeof(body));
+        path = "/api/channels"; p.offMask = p.syncMask = 0;
+      } else if (p.mode && p.manual && !c.cfgOk) {
         if ((int32_t)(millis() - p.at) > 8000) {
           Serial.printf("Manual for %s not sent: its settings could not be read\n", ip.toString().c_str());
           p.mode = false;
-          if (!p.master) s_pendNext = (k + 1) % MAX_PEND;
+          if (!p.any()) s_pendNext = (k + 1) % MAX_PEND;
           netError(sentId, "Manual not sent");
           return true;
         }
@@ -495,7 +541,7 @@ static bool sendPending() {
         snprintf(body, sizeof(body), "{\"master\":%.0f}", p.masterPct);
         path = "/api/master"; p.master = false;
       }
-      if (path && !p.mode && !p.master) s_pendNext = (k + 1) % MAX_PEND;
+      if (path && !p.any()) s_pendNext = (k + 1) % MAX_PEND;
     }
     // poll first: it moves the entry off this address if another controller answers there,
     // and marks it offline if nothing does; the next pass then sends or drops the command
@@ -905,6 +951,36 @@ void netSetMaster(uint16_t id, float pct) {
   Guard g;
   Pend* p = pendFor(id);
   p->master = true; p->masterPct = constrain(pct, 0.0f, 100.0f);
+}
+
+void netSetChannelOff(uint16_t id, int ch, bool off) {
+  if (ch < 0 || ch >= MAX_CH) return;
+  {
+    Guard g;
+    int i = findId(id);
+    if (i < 0) return;
+    Pend* p = pendFor(id);
+    uint8_t b = 1 << ch;
+    p->offMask |= b; p->offVal = off ? p->offVal | b : p->offVal & ~b;
+    overlayPending(s_ctrl[i]);
+  }
+  bump();
+}
+
+void netSetChannelSync(uint16_t id, int ch, bool sync) {
+  if (ch >= MAX_CH) return;
+  {
+    Guard g;
+    int i = findId(id);
+    if (i < 0) return;
+    Pend* p = pendFor(id);
+    uint8_t b = ch >= 0 ? 1 << ch : 0, v = b;
+    if (ch < 0)   // all; a disabled channel is never marked: enabled later, it would take over the group
+      for (int k = 0; k < s_ctrl[i].st.nch; k++) { b |= 1 << k; if (s_ctrl[i].st.ch[k].enabled) v |= 1 << k; }
+    p->syncMask |= b; p->syncVal = (p->syncVal & ~b) | (sync ? v : 0);
+    overlayPending(s_ctrl[i]);
+  }
+  bump();
 }
 
 void netSetOtaHooks(void (*start)(), void (*progress)(unsigned, unsigned), void (*error)()) {

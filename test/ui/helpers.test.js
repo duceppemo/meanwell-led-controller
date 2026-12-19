@@ -19,8 +19,8 @@ function grab(name, kind) {
   }
   return out.join('\n') + '\n';
 }
-const code = ['hhmm', 'toMin', 'fmt', 'getPath', 'setPath', 'levelAt'].map(n => grab(n, 'fn')).join('\n') + grab('esc', 'const');
-const H = {}; new Function('H', code + '\nObject.assign(H,{hhmm,toMin,fmt,getPath,setPath,levelAt,esc});')(H);
+const code = ['hhmm', 'toMin', 'fmt', 'getPath', 'setPath', 'levelAt', 'syncLeader', 'curveOf', 'shareCurves'].map(n => grab(n, 'fn')).join('\n') + grab('esc', 'const') + grab('isSynced', 'const');
+const H = {}; new Function('H', code + '\nObject.assign(H,{hhmm,toMin,fmt,getPath,setPath,levelAt,esc,curveOf,shareCurves});')(H);
 
 let fails = 0;
 const eq = (a, b, msg) => { const ok = Math.abs(a - b) < 1e-6 || a === b; if (!ok) { fails++; console.log('FAIL', msg, '=>', a, 'expected', b); } };
@@ -59,6 +59,21 @@ const wiz = [[1200, 0], [1245, 100], [435, 100], [480, 0]].sort((a, b) => a[0] -
 eq(H.levelAt(wiz, 0, false), 100, 'midnight inside evening-start photoperiod');
 eq(H.levelAt(wiz, 800, false), 0, 'afternoon dark');
 eq(H.levelAt(wiz, 1222.5, false), 50, 'mid evening sunrise');
+
+// synced channels: the first enabled synced one gives the curve
+const chs = (...f) => f.map(x => ({ enabled: x !== 'x', sync: x !== '-' }));
+eq([0, 1, 2].map(i => H.curveOf(chs('-', 's', 's'), i)).join(), '0,1,1', '2 and 3 synced');
+eq([0, 1, 2].map(i => H.curveOf(chs('x', 's', 's'), i)).join(), '0,1,1', 'a disabled channel does not lead');
+eq([0, 1, 2].map(i => H.curveOf(chs('-', '-', '-'), i)).join(), '0,1,2', 'none synced');
+// an edited shared curve is stored for the whole group, an untouched one is left alone
+const mk = () => ({ channels: [[[0, 1]], [[0, 2]], [[0, 3]]] });
+const edited = mk(), untouched = mk(), added = mk();
+const loaded = new Map([edited, untouched].map(p => [p, JSON.stringify(p.channels)]));
+edited.channels[1][0][1] = 50;
+H.shareCurves([edited, untouched, added], chs('-', 's', 's'), loaded);
+eq(JSON.stringify(edited.channels), '[[[0,1]],[[0,50]],[[0,50]]]', 'edited curve shared');
+eq(JSON.stringify(untouched.channels), '[[[0,1]],[[0,2]],[[0,3]]]', 'untouched profile kept');
+eq(JSON.stringify(added.channels), '[[[0,1]],[[0,2]],[[0,2]]]', 'new profile shared');
 
 console.log(fails ? `${fails} test(s) FAILED` : 'all UI helper tests passed');
 process.exit(fails ? 1 : 0);

@@ -10,6 +10,8 @@ in from the right edge, so the wire ends go into it without hitting the enclosur
 sockets, as here (v9's opening was 8.5 mm lower, for a XIAO soldered to the board). All the
 parts are through-hole, for hand-soldering.
 
+For three drivers on one controller, there is a separate [three-channel board](../pcb-3ch/).
+
 ![The assembled board in 3D: XIAO sockets at the top left, knob header J4 at the left edge, R1 and R2 lying, R3 to R5 standing, Q1, terminal J2 at the top right, set back from the edge, and sensor header J3 at the bottom](render_3d.png)
 
 | File | What it is |
@@ -119,7 +121,8 @@ coordinates, and the tracks. Edit it there and run it with KiCad's own Python:
 ```
 
 It rewrites the project, runs the checks and exports the fab files, the STEP model and the
-renders. Two runs of an unchanged script give identical KiCad files, once the project file
+renders. With `--three-channels` it makes the [three-channel board](../pcb-3ch/) in its own folder
+instead, and leaves these files alone. Two runs of an unchanged script give identical KiCad files, once the project file
 and the `.pretty` folder exist (a first run in an empty folder orders the board differently).
 The STEP model, the PDF, the Gerber zip and the renders change on every run. If you would rather edit
 in KiCad by hand, stop using the script for that change: running it again would overwrite

@@ -65,7 +65,7 @@
   </div>
 
   <div class="card">
-    <h2>Channels</h2>
+    <div class="row"><h2>Channels</h2><span class="spacer"></span><button id="btnSyncAll" class="secondary tgl"></button></div>
     <div id="chList"></div>
   </div>
 </section>
@@ -85,6 +85,7 @@
     </div>
     <canvas id="graph" height="260"></canvas>
     <div id="chTabs" class="chtabs"></div>
+    <div id="syncInfo" class="muted small"></div>
     <div class="grid">
       <div>
         <table id="points" class="pts">
@@ -275,7 +276,7 @@
       <h2>API</h2>
       <p class="muted small">
         <code>GET /api/status</code> · <code>POST /api/mode {"mode":"auto|manual|off","levels":[..],"timeoutS":0}</code> ·
-        <code>POST /api/master {"master":80}</code> · <code>POST /api/sensors {"temp":42.5,"hum":55}</code> ·
+        <code>POST /api/channels {"channels":[{"index":0,"off":true,"sync":false}]}</code> · <code>POST /api/master {"master":80}</code> · <code>POST /api/sensors {"temp":42.5,"hum":55}</code> ·
         <code>POST /api/storm {"seconds":60}</code> · <code>GET/POST /api/config</code> · <code>GET/POST /api/profiles</code>
       </p>
     </div>

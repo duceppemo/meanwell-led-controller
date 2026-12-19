@@ -13,6 +13,8 @@ struct ChannelCfg {
   float gamma;      // perceptual curve, 1.0 = linear
   bool  moon;       // channel participates in the lunar cycle
   bool  effects;    // channel participates in clouds / lightning
+  bool  sync;       // moves with the other synced channels: one schedule, one manual level
+  bool  off;        // switched off on its own, in every mode, until switched on again
 };
 
 struct Config {

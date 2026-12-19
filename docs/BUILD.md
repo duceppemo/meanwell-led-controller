@@ -178,7 +178,7 @@ its settings screen. Bump them before publishing a release binary.
 
 ## Tests
 
-The firmware itself has no on-host tests; the compile check for every target is
+The compile check for every target is
 
 ```sh
 pio run -e esp32dev -e esp32dev-ble -e xiao-c3 -e xiao-s3 -e esp32-c3 -e esp32-s3
@@ -196,3 +196,8 @@ node test/ui/helpers.test.js
 The test also runs `node --check` on `data/www/app.js`. The interpolation cases mirror
 `scheduleLevelAt()` in `src/Schedule.cpp` so the graph in the browser matches what the
 firmware outputs.
+
+The engine's channel logic (sync, the off switches, manual levels, the knob) has a test that runs
+the real `src/Engine.cpp` on a PC, with stand-ins for the hardware. It needs a C++17 compiler and the
+ArduinoJson library, which any firmware build downloads. The command is at the top of
+[test/engine/engine_test.cpp](../test/engine/engine_test.cpp).
