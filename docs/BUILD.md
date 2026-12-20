@@ -18,11 +18,11 @@ browser flasher, [ESP Tool](https://espressif.github.io/esptool-js/) (Chrome or 
 connect, add the file at offset 0x0, then *Program*. With Python's `esptool`:
 
 ```sh
-esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.6-xiao-c3-factory.bin
-esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.6-xiao-c3-webui-littlefs.bin
-esptool --chip esp32s3 write-flash 0x0 meanwell-led-controller-0.3.6-xiao-s3-factory.bin
-esptool --chip esp32s3 write-flash 0x3D0000 meanwell-led-controller-0.3.6-xiao-s3-webui-littlefs.bin
-esptool --chip esp32 write-flash 0x0 led-panel-0.3.9-cyd-factory.bin
+esptool --chip esp32c3 write-flash 0x0 meanwell-led-controller-0.3.7-xiao-c3-factory.bin
+esptool --chip esp32c3 write-flash 0x3D0000 meanwell-led-controller-0.3.7-xiao-c3-webui-littlefs.bin
+esptool --chip esp32s3 write-flash 0x0 meanwell-led-controller-0.3.7-xiao-s3-factory.bin
+esptool --chip esp32s3 write-flash 0x3D0000 meanwell-led-controller-0.3.7-xiao-s3-webui-littlefs.bin
+esptool --chip esp32 write-flash 0x0 led-panel-0.3.10-cyd-factory.bin
 ```
 
 A XIAO that does not show up on USB goes into download mode by holding **BOOT** while you

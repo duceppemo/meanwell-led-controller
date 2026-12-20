@@ -3,7 +3,7 @@
 The controller firmware and the touch panel firmware have their own version numbers.
 Releases on GitHub carry both.
 
-## Unreleased: controller 0.3.7 · panel 0.3.10
+## Controller 0.3.7 · panel 0.3.10 (2026-12-19)
 
 Three drivers on one controller, each on its own channel.
 
